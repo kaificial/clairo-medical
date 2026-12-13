@@ -9,24 +9,23 @@ import {
   RotateCcw,
   ScanText,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 
 import { Button } from "@/components/ui/button";
-import {
-  extractDocument,
-  readPageItems,
-  recognisePages,
-  scannedPages,
-  type ExtractedDocument,
-  type OcrProgress,
-  type RenderableDocument,
-  type TextContentSource,
-  type TextItem,
-} from "@/lib/pdf";
+import type { ExtractedDocument, OcrProgress } from "@/lib/pdf";
 import { cn, pageList, prefersReducedMotion } from "@/lib/utils";
+
+import { linesToMark } from "./search-highlight";
+import { usePdfExtraction, type Extraction } from "./use-pdf-extraction";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -40,31 +39,51 @@ const DEFAULT_SCALE = 1.1;
 /** How far, in pixels, a new page slides in from when you turn to it. */
 const PAGE_SHIFT = 18;
 
-/**
- * Where we are in reading the PDF's text. This runs alongside rendering, so the
- * page shows up right away while lab results and search catch up.
- */
-type Extraction =
-  | { status: "idle" }
-  | { status: "reading"; page: number; total: number }
-  | {
-      status: "ready";
-      /**
-       * Pages that turned out to be images with no text layer. They wait until
-       * the reader opts in to OCR.
-       */
-      scanned: number[];
-      /**
-       * Pages we read with OCR, so the banner can warn that values might be
-       * misread.
-       */
-      recognised: number[];
-    }
-  | { status: "ocr"; scanned: number[]; progress: OcrProgress | null }
-  | { status: "ocr-error"; scanned: number[] }
-  | { status: "error" };
+const HIT = "search-hit";
 
-type PdfSource = TextContentSource & RenderableDocument;
+/**
+ * A search result to show on the page: the passage that was found and the
+ * words that were typed. `id` changes on every pick, so picking the same
+ * result again scrolls to it again.
+ */
+export interface SearchFocus {
+  id: number;
+  page: number;
+  passage: string;
+  query: string;
+}
+
+/**
+ * Marks the lines of the passage on the rendered page and scrolls the first
+ * one into the middle of the view. Returns false when the text layer is not
+ * drawn yet, so the caller can try again once it is.
+ */
+function showFocus(sheet: HTMLElement | null, focus: SearchFocus | null) {
+  if (!sheet) return false;
+  for (const old of sheet.querySelectorAll(`.${HIT}`)) {
+    old.classList.remove(HIT);
+  }
+  if (!focus) return true;
+
+  const lines = Array.from(
+    sheet.querySelectorAll<HTMLElement>(".textLayer span:not(:has(span))"),
+  );
+  if (lines.length === 0) return false;
+
+  const marked = linesToMark(
+    lines.map((line) => line.textContent ?? ""),
+    focus.passage,
+    focus.query,
+  ).flatMap((index) => lines[index] ?? []);
+  for (const line of marked) line.classList.add(HIT);
+
+  marked[0]?.scrollIntoView({
+    block: "center",
+    inline: "nearest",
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
+  return true;
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -76,6 +95,8 @@ export function PdfViewer({
   page: requestedPage,
   onPageChange,
   onExtracted,
+  onUnreadable,
+  focus,
 }: {
   file: string;
   className?: string;
@@ -86,94 +107,25 @@ export function PdfViewer({
   page: number;
   onPageChange: (page: number) => void;
   onExtracted: (document: ExtractedDocument) => void;
+  /** The file, or the text inside it, could not be read. */
+  onUnreadable?: () => void;
+  /** The search result picked last, marked on its page until another is. */
+  focus: SearchFocus | null;
 }) {
   const [numPages, setNumPages] = useState(0);
   const [scale, setScale] = useState(DEFAULT_SCALE);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
-  const [extraction, setExtraction] = useState<Extraction>({ status: "idle" });
+  const { extraction, readText, recognise } = usePdfExtraction(onExtracted);
 
-  const extractionRef = useRef<AbortController | null>(null);
+  const unreadable = status === "error" || extraction.status === "error";
+  useEffect(() => {
+    if (unreadable) onUnreadable?.();
+  }, [unreadable, onUnreadable]);
+
   const sheetRef = useRef<HTMLDivElement>(null);
   const shownPage = useRef(requestedPage);
-  const pdfRef = useRef<PdfSource | null>(null);
-  const itemsRef = useRef<TextItem[][]>([]);
-
-  useEffect(() => () => extractionRef.current?.abort(), []);
-
-  /**
-   * Starts a fresh text pass and cancels any that's still running, so an older
-   * pass can't overwrite what this one finds.
-   */
-  function restart(): AbortController {
-    extractionRef.current?.abort();
-    const controller = new AbortController();
-    extractionRef.current = controller;
-    return controller;
-  }
-
-  async function readText(pdf: PdfSource) {
-    const controller = restart();
-    pdfRef.current = pdf;
-    setExtraction({ status: "reading", page: 0, total: pdf.numPages });
-
-    try {
-      const items = await readPageItems(pdf, {
-        signal: controller.signal,
-        onProgress: (current, total) =>
-          setExtraction({ status: "reading", page: current, total }),
-      });
-      if (controller.signal.aborted) return;
-
-      itemsRef.current = items;
-      setExtraction({
-        status: "ready",
-        scanned: scannedPages(items),
-        recognised: [],
-      });
-      onExtracted(extractDocument(items));
-    } catch {
-      if (!controller.signal.aborted) setExtraction({ status: "error" });
-    }
-  }
-
-  /**
-   * Reads the scanned pages with OCR in the browser, then rebuilds the whole
-   * document. Running headers are found by comparing pages, so the recognised
-   * pages can't be processed on their own.
-   */
-  async function recognise(scanned: number[]) {
-    const pdf = pdfRef.current;
-    if (!pdf) return;
-
-    const controller = restart();
-    setExtraction({ status: "ocr", scanned, progress: null });
-
-    try {
-      const recognised = await recognisePages(pdf, scanned, {
-        signal: controller.signal,
-        onProgress: (progress) =>
-          setExtraction({ status: "ocr", scanned, progress }),
-      });
-      if (controller.signal.aborted) return;
-
-      const items = itemsRef.current.map(
-        (pageItems, index) => recognised.get(index + 1) ?? pageItems,
-      );
-      itemsRef.current = items;
-      setExtraction({
-        status: "ready",
-        scanned: [],
-        recognised: [...recognised.keys()],
-      });
-      onExtracted(extractDocument(items));
-    } catch {
-      if (!controller.signal.aborted) {
-        setExtraction({ status: "ocr-error", scanned });
-      }
-    }
-  }
 
   const busy = status !== "ready";
   const last = numPages || 1;
@@ -203,6 +155,22 @@ export function PdfViewer({
       clamp(Math.round((current + delta) * 100) / 100, MIN_SCALE, MAX_SCALE),
     );
 
+  const shownFocus = focus && focus.page === page ? focus : null;
+  const focusRef = useRef(shownFocus);
+
+  // When the result is on the page already showing, the text layer is not
+  // drawn again, so mark it straight away. On another page it is marked once
+  // that page's text layer is drawn.
+  useEffect(() => {
+    focusRef.current = shownFocus;
+    showFocus(sheetRef.current, shownFocus);
+  }, [shownFocus]);
+
+  // Stable, because react-pdf redraws the text layer whenever this changes.
+  const onTextLayer = useCallback(() => {
+    showFocus(sheetRef.current, focusRef.current);
+  }, []);
+
   const shortcuts: Record<string, () => void> = {
     ArrowRight: () => goToPage(page + 1),
     PageDown: () => goToPage(page + 1),
@@ -216,13 +184,8 @@ export function PdfViewer({
   };
 
   return (
-    <div
-      className={cn(
-        "bg-muted/40 flex flex-col overflow-hidden rounded-xl border",
-        className,
-      )}
-    >
-      <div className="bg-card/80 flex items-center justify-between gap-3 border-b px-3 py-2 backdrop-blur-sm">
+    <div className={cn("paper-card flex flex-col overflow-hidden", className)}>
+      <div className="slab flex items-center justify-between gap-3 rounded-none px-2.5 py-2 shadow-none">
         <div className="flex items-center gap-1">
           <ToolbarButton
             label="Previous page"
@@ -232,7 +195,7 @@ export function PdfViewer({
             <ChevronLeft />
           </ToolbarButton>
           <span
-            className="text-muted-foreground min-w-24 text-center font-mono text-xs tabular-nums"
+            className="slab-well text-foreground min-w-20 px-2 py-1 text-center font-mono text-xs tabular-nums"
             aria-live="polite"
           >
             {status === "ready" ? (
@@ -255,8 +218,6 @@ export function PdfViewer({
           </ToolbarButton>
         </div>
 
-        <TextStatus extraction={extraction} />
-
         <div className="flex items-center gap-1">
           <ToolbarButton
             label="Zoom out"
@@ -265,7 +226,7 @@ export function PdfViewer({
           >
             <Minus />
           </ToolbarButton>
-          <span className="text-muted-foreground w-10 text-center font-mono text-xs tabular-nums">
+          <span className="slab-well text-foreground w-12 py-1 text-center font-mono text-xs tabular-nums">
             {Math.round(scale * 100)}%
           </span>
           <ToolbarButton
@@ -302,13 +263,25 @@ export function PdfViewer({
         onKeyDown={(event) => {
           const action = shortcuts[event.key];
           if (!action) return;
+          // A page wider than the view (zoomed in, or on a phone) needs the
+          // left and right arrows to scroll it sideways, so they only turn
+          // pages when the whole width already fits.
+          const region = event.currentTarget;
+          if (
+            (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+            region.scrollWidth > region.clientWidth
+          ) {
+            return;
+          }
           event.preventDefault();
           action();
         }}
-        className="focus-visible:ring-ring/50 flex flex-1 justify-center overflow-auto p-6 outline-none focus-visible:ring-2"
+        className="bg-foreground/[0.03] focus-visible:ring-ring/70 flex flex-1 justify-center overflow-auto p-6 outline-none focus-visible:ring-2 focus-visible:ring-inset sm:p-10"
       >
         <Document
           file={file}
+          // The viewer shows its own loading and error messages below.
+          suspense={false}
           onLoadSuccess={(pdf) => {
             setNumPages(pdf.numPages);
             setStatus("ready");
@@ -317,7 +290,7 @@ export function PdfViewer({
           onLoadError={() => setStatus("error")}
           loading={<ViewerMessage>Loading document...</ViewerMessage>}
           error={
-            <ViewerMessage>
+            <ViewerMessage role="alert">
               This file could not be opened. It may be corrupt or not a PDF.
             </ViewerMessage>
           }
@@ -328,8 +301,9 @@ export function PdfViewer({
               pageNumber={page}
               scale={scale}
               renderAnnotationLayer={false}
+              onRenderTextLayerSuccess={onTextLayer}
               loading={<ViewerMessage>Rendering page...</ViewerMessage>}
-              className="overflow-hidden rounded-lg border shadow-sm transition-shadow duration-300 hover:shadow-md"
+              className="shadow-sheet overflow-hidden rounded-[3px]"
             />
           </div>
         </Document>
@@ -352,8 +326,8 @@ function ToolbarButton({
   return (
     <Button
       variant="ghost"
-      size="icon"
-      className="rounded-pill"
+      size="icon-sm"
+      className="rounded-[7px]"
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
@@ -381,12 +355,12 @@ function OcrBanner({
   onRead: (scanned: number[]) => void;
 }) {
   const shell =
-    "bg-card/60 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2.5 text-xs";
+    "bg-hl-green/25 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-foreground/10 px-4 py-2.5 text-xs";
 
   if (extraction.status === "ocr") {
     return (
       <div className={shell} role="status" aria-live="polite">
-        <Loader2 className="text-muted-foreground size-3.5 animate-spin" />
+        <Loader2 className="text-muted-foreground size-3.5 motion-safe:animate-spin" />
         <span className="text-muted-foreground">
           {ocrProgressLabel(extraction.progress)}
         </span>
@@ -419,9 +393,8 @@ function OcrBanner({
           : `${pageList(scanned)} ${scanned.length === 1 ? "is a scanned image" : "are scanned images"}.`}
       </span>
       <Button
-        variant="outline"
         size="xs"
-        className="rounded-pill"
+        className="home-cta rounded-[6px] px-2.5"
         onClick={() => onRead(scanned)}
       >
         Read the text on this device
@@ -440,39 +413,18 @@ function OcrBanner({
   );
 }
 
-function textStatus(extraction: Extraction): string | null {
-  switch (extraction.status) {
-    case "idle":
-      return null;
-    case "reading":
-      return `Reading text ${extraction.page}/${extraction.total}`;
-    case "ready":
-      return extraction.scanned.length > 0 ? "No text layer" : "Text ready";
-    case "ocr":
-      return "Recognising text";
-    default:
-      return "Text unavailable";
-  }
-}
-
-function TextStatus({ extraction }: { extraction: Extraction }) {
-  const label = textStatus(extraction);
-  if (label === null) return null;
-
+function ViewerMessage({
+  children,
+  role = "status",
+}: {
+  children: ReactNode;
+  role?: "status" | "alert";
+}) {
   return (
-    <span
-      className="text-muted-foreground hidden text-xs sm:inline"
-      role="status"
-      aria-live="polite"
+    <p
+      role={role}
+      className="bg-card text-muted-foreground shimmer shadow-sheet rounded-[3px] px-16 py-24 text-center font-mono text-xs tracking-[0.06em] uppercase"
     >
-      {label}
-    </span>
-  );
-}
-
-function ViewerMessage({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-muted-foreground shimmer rounded-lg px-10 py-16 text-center text-sm">
       {children}
     </p>
   );

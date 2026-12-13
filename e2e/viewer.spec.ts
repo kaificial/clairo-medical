@@ -21,11 +21,16 @@ const APP_ORIGIN = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3100")
 /**
  * Only calls to our own API count, wherever the app is running. Model
  * downloads from Hugging Face or jsDelivr are fine, since they carry nothing
- * from the report.
+ * from the report, and so is the header asking who is signed in, which sends
+ * only a cookie.
  */
 function isAppApi(url: string): boolean {
   const { origin, pathname } = new URL(url);
-  return origin === APP_ORIGIN && pathname.startsWith("/api/");
+  return (
+    origin === APP_ORIGIN &&
+    pathname.startsWith("/api/") &&
+    !pathname.startsWith("/api/auth/")
+  );
 }
 
 /**
@@ -89,7 +94,7 @@ test("keyword search finds a passage and jumps to it", async ({ page }) => {
     .getByRole("searchbox", { name: "Search this report" })
     .fill("tamsulosin");
   const result = page
-    .getByRole("status", { name: /results/ })
+    .getByRole("region", { name: "Search results" })
     .getByRole("button")
     .first();
   await expect(result).toContainText("Tamsulosin");
@@ -110,15 +115,15 @@ test("semantic search runs on this device and finds what keywords miss", async (
 
   await openExample(page);
   const search = page.getByRole("searchbox", { name: "Search this report" });
-  const results = page.getByRole("status", { name: /results/ });
+  const results = page.getByRole("region", { name: "Search results" });
 
   await search.fill("trouble urinating");
   await expect(results).toContainText("Nothing in this report matches that.");
 
-  await page.getByRole("button", { name: "Turn on semantic search" }).click();
-  await expect(
-    page.getByText("Semantic search on, running on this device"),
-  ).toBeVisible({ timeout: 90_000 });
+  const meaning = page.getByRole("switch", { name: "Search by meaning" });
+  await meaning.click();
+  await expect(meaning).toBeChecked({ timeout: 90_000 });
+  await expect(page.getByText("On this device", { exact: true })).toBeVisible();
 
   await search.fill("trouble urinating ");
   await expect(results.getByRole("button").first()).toBeVisible();
@@ -279,4 +284,66 @@ test("a file that is not a PDF is refused before anything reads it", async ({
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
     "That file is not a PDF.",
   );
+});
+
+test("a bad file picked with Open another says why, and the report stays open", async ({
+  page,
+}) => {
+  await openExample(page);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "notes.docx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: Buffer.from("PK not a pdf"),
+  });
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "That file is not a PDF.",
+  );
+  await expect(page.getByText("Example discharge summary")).toBeVisible();
+});
+
+test("highlighting a term explains it next to the words, and Escape closes it", async ({
+  page,
+}) => {
+  let sent: { term?: string; mode?: string; passages?: unknown[] } = {};
+  await page.route("**/api/define", async (route) => {
+    sent = route.request().postDataJSON() as typeof sent;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/x-ndjson",
+      body: ndjson(
+        { type: "delta", text: "A kidney infection, usually from bacteria " },
+        { type: "delta", text: "that spread up from the bladder [p.1]." },
+      ),
+    });
+  });
+
+  await openExample(page);
+  // Selected the way a reader's drag would, in the PDF's text layer.
+  await page
+    .locator(".textLayer span:not(:has(span))", { hasText: /^Pyelonephritis$/ })
+    .first()
+    .evaluate((span) => {
+      span.scrollIntoView({ block: "center" });
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+
+  await page
+    .getByRole("group", { name: 'Explain or define "Pyelonephritis"' })
+    .getByRole("button", { name: /Explain/ })
+    .click();
+  const panel = page.getByRole("dialog", { name: "What Pyelonephritis means" });
+  await expect(panel).toContainText(
+    "A kidney infection, usually from bacteria that spread up from the bladder",
+  );
+  expect(sent.term).toBe("Pyelonephritis");
+  expect(sent.mode).toBe("explain");
+  expect(sent.passages?.length).toBeGreaterThan(0);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
 });
