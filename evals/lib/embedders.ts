@@ -6,7 +6,11 @@ import { google } from "@ai-sdk/google";
 import { env as transformers, pipeline } from "@huggingface/transformers";
 import { embedMany } from "ai";
 
-import { queryText, type LocalEmbeddingModel } from "@/lib/embeddings";
+import {
+  cloudCloseScore,
+  queryText,
+  type LocalEmbeddingModel,
+} from "@/lib/embeddings";
 import type { Embedder } from "@/lib/retrieval";
 
 const CACHE = join(process.cwd(), "evals", ".cache");
@@ -16,6 +20,8 @@ export interface EvalEmbedder {
   name: string;
   passages: Embedder;
   query: Embedder;
+  /** The close match bar the app uses with this model, if any. */
+  closeScore?: number;
 }
 
 /**
@@ -69,6 +75,7 @@ export async function localEmbedder(
 
   return {
     name: model.label,
+    closeScore: model.closeScore,
     passages: (texts) => cache.through(texts, run),
     query: (texts) =>
       cache.through(
@@ -80,9 +87,14 @@ export async function localEmbedder(
 
 /**
  * The Gemini comparison only runs with EVAL_CLOUD=1 and a Google key, so CI and
- * a fresh clone don't need one.
+ * a fresh clone don't need one. With `taskTypes`, questions and passages are
+ * embedded as Gemini's retrieval query and retrieval document, the way the
+ * app's embed route asks for them.
  */
-export function cloudEmbedder(modelName: string): EvalEmbedder | null {
+export function cloudEmbedder(
+  modelName: string,
+  { taskTypes = false }: { taskTypes?: boolean } = {},
+): EvalEmbedder | null {
   if (process.env.EVAL_CLOUD !== "1") return null;
 
   // loadEnvFile won't overwrite a key that's already set in the environment.
@@ -90,13 +102,35 @@ export function cloudEmbedder(modelName: string): EvalEmbedder | null {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) return null;
 
   const model = google.embeddingModel(modelName);
-  const cache = vectorCache(`cloud-${modelName}`);
-  const run = async (values: string[]) =>
-    (await embedMany({ model, values, maxRetries: 3 })).embeddings;
+  const run =
+    (taskType?: "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT") =>
+    async (values: string[]) =>
+      (
+        await embedMany({
+          model,
+          values,
+          maxRetries: 3,
+          ...(taskType ? { providerOptions: { google: { taskType } } } : {}),
+        })
+      ).embeddings;
 
+  if (!taskTypes) {
+    const cache = vectorCache(`cloud-${modelName}`);
+    return {
+      name: `Gemini ${modelName}`,
+      passages: (texts) => cache.through(texts, run()),
+      query: (texts) => cache.through(texts, run()),
+    };
+  }
+
+  // A text embedded as a question and as a passage gets two different
+  // vectors, so each task keeps its own cache.
+  const passages = vectorCache(`cloud-${modelName}-document`);
+  const queries = vectorCache(`cloud-${modelName}-query`);
   return {
-    name: `Gemini ${modelName}`,
-    passages: (texts) => cache.through(texts, run),
-    query: (texts) => cache.through(texts, run),
+    name: `Gemini ${modelName} · task types`,
+    closeScore: cloudCloseScore(`google/${modelName}`),
+    passages: (texts) => passages.through(texts, run("RETRIEVAL_DOCUMENT")),
+    query: (texts) => queries.through(texts, run("RETRIEVAL_QUERY")),
   };
 }

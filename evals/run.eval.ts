@@ -18,6 +18,7 @@ import {
   indexDocument,
   lexicalStrategy,
   sectionStrategy,
+  type RetrievalHit,
   type Search,
   type Strategy,
 } from "@/lib/retrieval";
@@ -32,6 +33,7 @@ import {
 import {
   classify,
   firstRelevantRank,
+  isRelevant,
   percent,
   scoreRetrieval,
   type Classification,
@@ -39,6 +41,8 @@ import {
 } from "./lib/metrics";
 
 const TOP_K = 5;
+/** Marks the row run with the score bars the app uses for that model. */
+const AS_SHIPPED = ", as shipped";
 const KINDS: QuestionKind[] = ["lexical", "paraphrase", "section"];
 /**
  * A range no report in the corpus prints, used to check that a range the model
@@ -48,9 +52,34 @@ const INVENTED_RANGE = "917-983";
 
 interface SystemResult {
   system: string;
+  /** Needs a cloud key (EVAL_CLOUD=1), so CI can't reproduce it. */
+  cloud?: boolean;
   overall: RetrievalScores;
   byKind: Record<QuestionKind, RetrievalScores>;
   misses: string[];
+  /**
+   * Share of unanswerable questions where the reader is told there's no match:
+   * no results, or none of them close.
+   */
+  toldUnanswerable: number;
+  /** Share of answerable questions whose results were all marked not close. */
+  answersMarkedWeak: number;
+}
+
+/**
+ * Where a model's similarity scores fall, for setting its close bar. A bar
+ * above the highest unanswerable score flags every unanswerable question.
+ */
+interface Calibration {
+  embedder: string;
+  cloud?: boolean;
+  /** The lowest score of the best right passage over answerable questions. */
+  lowestAnswer: number;
+  lowestAnswerQuestion: string;
+  /** The highest top score over unanswerable questions. */
+  highestUnanswerable: number;
+  highestUnanswerableQuestion: string;
+  closeScore: number | null;
 }
 
 interface LabsResult {
@@ -71,9 +100,10 @@ interface GroundingResult {
 
 const results: {
   retrieval: SystemResult[];
+  calibration: Calibration[];
   labs?: LabsResult;
   grounding?: GroundingResult;
-} = { retrieval: [] };
+} = { retrieval: [], calibration: [] };
 
 type BuildSearch = (report: EvalReport, chunks: Chunk[]) => Promise<Search>;
 
@@ -83,15 +113,27 @@ async function evaluateSystem(
 ): Promise<SystemResult> {
   const ranks: { kind: QuestionKind; rank: number | null }[] = [];
   const misses: string[] = [];
+  let unanswerable = 0;
+  let told = 0;
+  let weak = 0;
+  const noneClose = (hits: readonly RetrievalHit[]) =>
+    !hits.some((hit) => hit.close);
 
   for (const report of REPORTS) {
     const chunks = toChunks(report.document);
     const search = await build(report, chunks);
 
     for (const { question, kind, relevant } of report.questions) {
-      const rank = firstRelevantRank(await search(question, TOP_K), relevant);
+      const hits = await search(question, TOP_K);
+      const rank = firstRelevantRank(hits, relevant);
       ranks.push({ kind, rank });
       if (rank === null) misses.push(`${report.id}: ${question}`);
+      if (hits.length > 0 && noneClose(hits)) weak += 1;
+    }
+
+    for (const question of report.unanswerable) {
+      unanswerable += 1;
+      if (noneClose(await search(question, TOP_K))) told += 1;
     }
   }
 
@@ -107,6 +149,8 @@ async function evaluateSystem(
       KINDS.map((kind) => [kind, scoreRetrieval(ranksOf(kind))]),
     ) as Record<QuestionKind, RetrievalScores>,
     misses,
+    toldUnanswerable: unanswerable === 0 ? 0 : told / unanswerable,
+    answersMarkedWeak: ranks.length === 0 ? 0 : weak / ranks.length,
   };
 }
 
@@ -123,6 +167,7 @@ function withDense(
   embedder: EvalEmbedder,
   hybrid: boolean,
   sections = false,
+  closeScore?: number,
 ): BuildSearch {
   return async (report, chunks) => {
     const store = createMemoryVectorStore();
@@ -136,22 +181,87 @@ function withDense(
 
     return hybridSearch([
       ...(hybrid ? [lexicalStrategy(chunks)] : []),
-      denseStrategy({ store, documentId, embedQuery: embedder.query }),
+      denseStrategy({
+        store,
+        documentId,
+        embedQuery: embedder.query,
+        closeScore,
+      }),
       ...withSections(chunks, sections),
     ]);
   };
 }
 
-async function evaluateEmbedder(embedder: EvalEmbedder) {
+async function evaluateEmbedder(embedder: EvalEmbedder, cloud = false) {
   const name = embedder.name;
-  results.retrieval.push(
+  const rows = [
     await evaluateSystem(`Dense · ${name}`, withDense(embedder, false)),
     await evaluateSystem(`Hybrid · BM25 + ${name}`, withDense(embedder, true)),
     await evaluateSystem(
       `Hybrid · BM25 + ${name} + sections`,
       withDense(embedder, true, true),
     ),
-  );
+  ];
+  if (embedder.closeScore !== undefined) {
+    rows.push(
+      await evaluateSystem(
+        `Hybrid · BM25 + ${name} + sections${AS_SHIPPED}`,
+        withDense(embedder, true, true, embedder.closeScore),
+      ),
+    );
+  }
+  results.retrieval.push(...rows.map((row) => ({ ...row, cloud })));
+  results.calibration.push({ ...(await calibrate(embedder)), cloud });
+}
+
+/**
+ * Dense scores alone, every passage ranked: the best right passage for each
+ * answerable question, and the top passage for each unanswerable one.
+ */
+async function calibrate(embedder: EvalEmbedder): Promise<Calibration> {
+  let lowestAnswer = { score: Infinity, question: "" };
+  let highestUnanswerable = { score: -Infinity, question: "" };
+
+  for (const report of REPORTS) {
+    const chunks = toChunks(report.document);
+    const store = createMemoryVectorStore();
+    await indexDocument({
+      store,
+      documentId: report.id,
+      chunks,
+      embed: embedder.passages,
+    });
+    const ranked = async (question: string) => {
+      const [vector] = await embedder.query([question]);
+      return vector
+        ? store.search(report.id, Float32Array.from(vector), chunks.length)
+        : [];
+    };
+
+    for (const { question, relevant } of report.questions) {
+      const best = (await ranked(question)).find((hit) =>
+        isRelevant(hit.chunk, relevant),
+      );
+      if (best && best.score < lowestAnswer.score) {
+        lowestAnswer = { score: best.score, question };
+      }
+    }
+    for (const question of report.unanswerable) {
+      const [top] = await ranked(question);
+      if (top && top.score > highestUnanswerable.score) {
+        highestUnanswerable = { score: top.score, question };
+      }
+    }
+  }
+
+  return {
+    embedder: embedder.name,
+    lowestAnswer: lowestAnswer.score,
+    lowestAnswerQuestion: lowestAnswer.question,
+    highestUnanswerable: highestUnanswerable.score,
+    highestUnanswerableQuestion: highestUnanswerable.question,
+    closeScore: embedder.closeScore ?? null,
+  };
 }
 
 const labKey = (name: string, value: number) =>
@@ -278,7 +388,14 @@ describe("retrieval", () => {
 
   it("cloud Gemini (EVAL_CLOUD=1)", async () => {
     const embedder = cloudEmbedder("gemini-embedding-001");
-    if (embedder) await evaluateEmbedder(embedder);
+    if (embedder) await evaluateEmbedder(embedder, true);
+  });
+
+  it("cloud Gemini with task types (EVAL_CLOUD=1)", async () => {
+    const embedder = cloudEmbedder("gemini-embedding-001", {
+      taskTypes: true,
+    });
+    if (embedder) await evaluateEmbedder(embedder, true);
   });
 
   it("holds its floor", () => {
@@ -289,6 +406,16 @@ describe("retrieval", () => {
       .filter((r) => r.system.startsWith("Hybrid"))
       .map((r) => r.overall.recallAt5);
     expect(Math.max(...hybrid)).toBeGreaterThanOrEqual(0.85);
+
+    // Marking close matches must never change what is found.
+    for (const shipped of results.retrieval) {
+      if (!shipped.system.endsWith(AS_SHIPPED)) continue;
+      const system = shipped.system.slice(0, -AS_SHIPPED.length);
+      const bare = results.retrieval.find((r) => r.system === system);
+      expect(shipped.overall.recallAt5).toBeGreaterThanOrEqual(
+        bare?.overall.recallAt5 ?? 1,
+      );
+    }
   });
 });
 
@@ -325,29 +452,36 @@ function table(header: string[], align: string[], rows: string[][]): string {
     .join("\n");
 }
 
-function retrievalSection(): string {
+function retrievalSection(systems: readonly SystemResult[]): string {
   const allQuestions = REPORTS.flatMap((report) => report.questions);
   const counts = KINDS.map(
     (kind) =>
       `${allQuestions.filter((question) => question.kind === kind).length} ${kind}`,
   ).join(", ");
-  const best = [...results.retrieval].sort(
-    (a, b) => b.overall.mrr - a.overall.mrr,
-  )[0];
+  const unanswerable = REPORTS.reduce(
+    (total, report) => total + report.unanswerable.length,
+    0,
+  );
+  const best = [...systems].sort((a, b) => b.overall.mrr - a.overall.mrr)[0];
 
-  const rows = results.retrieval.map(({ system, overall, byKind }) => [
-    system,
-    percent(overall.recallAt1),
-    percent(overall.recallAt3),
-    percent(overall.recallAt5),
-    overall.mrr.toFixed(3),
-    percent(byKind.lexical.recallAt5),
-    percent(byKind.paraphrase.recallAt5),
-    percent(byKind.section.recallAt5),
-  ]);
+  const rows = systems.map(
+    ({ system, overall, byKind, toldUnanswerable, answersMarkedWeak }) => [
+      system,
+      percent(overall.recallAt1),
+      percent(overall.recallAt3),
+      percent(overall.recallAt5),
+      overall.mrr.toFixed(3),
+      percent(byKind.lexical.recallAt5),
+      percent(byKind.paraphrase.recallAt5),
+      percent(byKind.section.recallAt5),
+      percent(toldUnanswerable),
+      percent(answersMarkedWeak),
+    ],
+  );
 
   return [
     `${allQuestions.length} questions over ${REPORTS.length} reports (${counts}). A hit is any top ${TOP_K} chunk containing an expected phrase.`,
+    `Told is the share of ${unanswerable} questions the report has no answer to where the reader is told nothing matches closely: no results, or none marked close. Weak is the share of answerable questions whose results were all marked not close, which the reader sees as "No close match" over results that may hold the answer. Rows without "as shipped" count every semantic hit as close.`,
     "",
     table(
       [
@@ -359,14 +493,35 @@ function retrievalSection(): string {
         "Lexical R@5",
         "Paraphrase R@5",
         "Section R@5",
+        "Told",
+        "Weak",
       ],
-      ["---", "--:", "--:", "--:", "--:", "--:", "--:", "--:"],
+      ["---", "--:", "--:", "--:", "--:", "--:", "--:", "--:", "--:", "--:"],
       rows,
     ),
     "",
     best
       ? `Best by MRR: **${best.system}**. Its misses:\n\n${bullets(best.misses) || "- none"}`
       : "",
+  ].join("\n");
+}
+
+function calibrationSection(rows: readonly Calibration[]): string {
+  const score = (value: number) =>
+    Number.isFinite(value) ? value.toFixed(3) : "n/a";
+  return [
+    "Dense similarity alone. Lowest answer is the score of the best right passage for the hardest answerable question; highest unanswerable is the top score for any question the report can't answer. They overlap for every model, so dropping passages under any score would lose answers. The close bar sits just above the highest unanswerable score: results under it are still shown, marked as no close match.",
+    "",
+    table(
+      ["Model", "Lowest answer", "Highest unanswerable", "Close bar"],
+      ["---", "--:", "--:", "--:"],
+      rows.map((row) => [
+        row.embedder,
+        `${score(row.lowestAnswer)} (${row.lowestAnswerQuestion})`,
+        `${score(row.highestUnanswerable)} (${row.highestUnanswerableQuestion})`,
+        row.closeScore === null ? "none" : String(row.closeScore),
+      ]),
+    ),
   ].join("\n");
 }
 
@@ -427,14 +582,22 @@ function groundingSection(grounding: GroundingResult): string {
 }
 
 afterAll(() => {
+  const local = results.retrieval.filter((row) => !row.cloud);
+  const cloud = results.retrieval.filter((row) => row.cloud);
+
   const markdown = [
     "# Evaluation results",
     "",
     "Generated by `pnpm eval` from the synthetic reports in `evals/corpus`. Do not edit by hand.",
+    "Cloud embeddings need a key, so they are in [`results-cloud.md`](results-cloud.md).",
     "",
     "## Retrieval",
     "",
-    retrievalSection(),
+    retrievalSection(local),
+    "",
+    "### Close match bars",
+    "",
+    calibrationSection(results.calibration.filter((row) => !row.cloud)),
     "",
     "## Lab parsing",
     "",
@@ -445,6 +608,27 @@ afterAll(() => {
     results.grounding ? groundingSection(results.grounding) : "",
     "",
   ].join("\n");
-
   writeFileSync(join(process.cwd(), "evals", "results.md"), markdown);
+
+  // Only rewritten when the cloud models actually ran, so a plain `pnpm eval`
+  // (and CI, which has no key) leaves the last cloud results in place.
+  if (cloud.length === 0) return;
+  const cloudMarkdown = [
+    "# Cloud evaluation results",
+    "",
+    "Generated by `EVAL_CLOUD=1 pnpm eval` with a Google key, over the same corpus as [`results.md`](results.md). Do not edit by hand.",
+    "",
+    "## Retrieval",
+    "",
+    retrievalSection(cloud),
+    "",
+    "### Close match bars",
+    "",
+    calibrationSection(results.calibration.filter((row) => row.cloud)),
+    "",
+  ].join("\n");
+  writeFileSync(
+    join(process.cwd(), "evals", "results-cloud.md"),
+    cloudMarkdown,
+  );
 });
