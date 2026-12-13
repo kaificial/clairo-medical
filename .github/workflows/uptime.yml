@@ -1,0 +1,37 @@
+name: Uptime
+
+# Every 30 minutes, asks the live site whether it is healthy. If it doesn't
+# answer, or says "degraded" (the database or Redis is down), this run fails
+# and GitHub emails whoever watches the repository. A free stand-in for a paid
+# uptime monitor.
+#
+# Set the repository variable PRODUCTION_URL (Settings, Secrets and
+# variables, Actions, Variables) to the site's address. Until then this does
+# nothing.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    name: health check
+    if: vars.PRODUCTION_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the site how it is
+        env:
+          URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          body="$(curl --fail --silent --show-error --max-time 20 --retry 2 --retry-delay 10 "$URL/api/health")"
+          echo "$body"
+          status="$(echo "$body" | jq -r .status)"
+          if [ "$status" != "ok" ]; then
+            echo "::error::The site says it is $status."
+            exit 1
+          fi
