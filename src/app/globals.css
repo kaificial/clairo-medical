@@ -118,7 +118,6 @@
   /* Headings used to be a serif. They now share the plain face, and this
      name stays so older class names keep working. */
   --font-serif: var(--font-plain), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-newsreader), Georgia, serif;
 
   --radius-sm: 2px;
   --radius-md: 2px;

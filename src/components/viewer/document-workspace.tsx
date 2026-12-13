@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldCheck, Upload, X } from "lucide-react";
+import { FilePlus2, FileText, ShieldCheck, Upload, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -124,7 +124,7 @@ export function DocumentWorkspace({
         type="file"
         accept="application/pdf,.pdf"
         aria-label="Choose a PDF report"
-        // The "Choose a PDF" and "Open another" buttons open this, so it needs
+        // The "Choose a PDF" and "Open another PDF" buttons open this, so it needs
         // no Tab stop of its own.
         tabIndex={-1}
         className="sr-only"
@@ -180,7 +180,7 @@ function DocumentView({
   aiEnabled: boolean;
   cloudEmbeddingModel: string | null;
   accounts: boolean;
-  /** Why the last file picked with "Open another" could not be opened. */
+  /** Why the last file picked with "Open another PDF" could not be opened. */
   error: string | null;
   onOpenAnother: () => void;
   onClose: () => void;
@@ -236,13 +236,27 @@ function DocumentView({
 
   return (
     <>
-      <div className="paper-card flex flex-wrap items-center justify-between gap-3 py-2 pr-2 pl-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">
-            <span className="block truncate text-sm font-medium">
-              {source.name}
+      {/* The open file, shown like a document on the desk: its name and size,
+          with the ways to swap or put it away right beside it. */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div
+            aria-hidden
+            className="bg-card shadow-sheet text-muted-foreground flex h-12 w-10 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[3px]"
+          >
+            <FileText className="size-4" strokeWidth={1.75} />
+            <span className="font-mono text-[0.5rem] tracking-[0.08em]">
+              PDF
             </span>
-            <span className="eyebrow block">
+          </div>
+          <div className="min-w-0">
+            <h2
+              title={source.name}
+              className="truncate text-lg leading-tight font-medium tracking-[-0.01em]"
+            >
+              {source.name}
+            </h2>
+            <p className="eyebrow mt-1">
               {extracted ? (
                 <span className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-1 inline-block motion-safe:duration-500">
                   {extracted.pages.length} pages · {sections} sections
@@ -252,11 +266,34 @@ function DocumentView({
               ) : (
                 "Reading the file"
               )}
-            </span>
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {accounts ? (
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 rounded-[7px]"
+            onClick={onOpenAnother}
+          >
+            <FilePlus2 className="group-hover/button:-translate-y-0.5" />
+            Open another PDF
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground h-8 rounded-[7px]"
+            aria-label="Close document"
+            onClick={onClose}
+          >
+            <X className="group-hover/button:rotate-90" />
+            Close
+          </Button>
+        </div>
+
+        {accounts ? (
+          <div className="sm:ml-auto">
             <AccountTools
               title={source.name}
               documentId={source.id}
@@ -266,26 +303,8 @@ function DocumentView({
               chunks={chunks}
               onSavedReadings={setSaved}
             />
-          ) : null}
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 rounded-[7px]"
-            onClick={onOpenAnother}
-          >
-            <Upload className="group-hover/button:-translate-y-0.5" />
-            Open another
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-full"
-            aria-label="Close document"
-            onClick={onClose}
-          >
-            <X className="group-hover/button:rotate-90" />
-          </Button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {error ? <OpenError message={error} /> : null}

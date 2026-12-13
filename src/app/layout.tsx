@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import {
   Atkinson_Hyperlegible_Mono,
   Atkinson_Hyperlegible_Next,
-  Newsreader,
 } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import "./globals.css";
@@ -33,15 +32,6 @@ const typed = Atkinson_Hyperlegible_Mono({
   adjustFontFallback: false,
 });
 
-// A book face for the big headline on the home page only, so the first thing
-// you read feels like a printed page. Everything else stays in Atkinson.
-const display = Newsreader({
-  variable: "--font-newsreader",
-  subsets: ["latin"],
-  display: "swap",
-  axes: ["opsz"],
-});
-
 export const metadata: Metadata = {
   title: "Clairo",
   description:
@@ -53,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${plain.variable} ${typed.variable} ${display.variable} h-full antialiased`}
+      className={`${plain.variable} ${typed.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         {/* The first stop for keyboard and screen reader users, so they can
@@ -66,8 +56,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </a>
         <ThemeProvider
           attribute="class"
-          defaultTheme="system"
-          enableSystem
+          defaultTheme="light"
+          enableSystem={false}
           disableTransitionOnChange
         >
           <SiteHeader accounts={accountsEnabled} />

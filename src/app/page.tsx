@@ -58,7 +58,7 @@ export default function Home() {
             <h1
               data-step
               style={step(1400)}
-              className="font-display mt-8 self-start text-[clamp(2.25rem,4.4vw,3.75rem)] leading-[1.02] font-normal tracking-[-0.025em] text-balance lg:col-start-1 lg:row-start-2"
+              className="mt-8 self-start text-[clamp(2.25rem,4.4vw,3.75rem)] leading-[1.08] tracking-[-0.03em] text-balance lg:col-start-1 lg:row-start-2"
             >
               Your medical report,
               <br className="max-sm:hidden" /> read back in plain words

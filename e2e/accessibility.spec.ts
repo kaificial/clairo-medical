@@ -69,7 +69,13 @@ test.describe("in dark mode", () => {
   }) => {
     // Two pages and two full scans, so it gets more time than one page does.
     test.setTimeout(90_000);
+    // The site starts light for everyone, so pick dark the way the theme
+    // switch saves it.
+    await page.addInitScript(() =>
+      window.localStorage.setItem("theme", "dark"),
+    );
     await page.goto("/");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     expect(await problems(page)).toEqual([]);
 
     await page.goto("/viewer?example=1");

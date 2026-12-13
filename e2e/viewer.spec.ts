@@ -291,7 +291,7 @@ test("a file that is not a PDF is refused before anything reads it", async ({
   );
 });
 
-test("a bad file picked with Open another says why, and the report stays open", async ({
+test("a bad file picked with Open another PDF says why, and the report stays open", async ({
   page,
 }) => {
   await openExample(page);

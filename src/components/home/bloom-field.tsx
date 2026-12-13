@@ -297,6 +297,7 @@ uniform vec3 u_m0;
 uniform vec3 u_m1;
 uniform vec3 u_m2;
 uniform float u_fade;
+uniform float u_ink;
 
 vec3 ramp(vec3 a, vec3 b, vec3 c, float f) {
   return f < 0.5 ? mix(a, b, f * 2.0) : mix(b, c, f * 2.0 - 1.0);
@@ -319,20 +320,24 @@ float plus(vec2 p, float arm, float thick) {
 void main() {
   vec2 cell = floor(gl_FragCoord.xy / u_cell);
   vec4 s = texture2D(u_field, (cell + 0.5) / u_grid);
-  float f = max(s.r, s.g);
+  bool flower = s.r >= s.g;
+  // u_ink above 1 inks the flower heavier: denser stitches with bolder lines,
+  // so it stands out on the light page. The monitor is never changed.
+  float ink = flower ? u_ink : 1.0;
+  float f = flower ? min(s.r * ink, 1.0) : s.g;
   float threshold = (4.0 * bayer2(cell) + bayer2(floor(cell / 2.0)) + 0.5) / 16.0;
   float level = floor(f * 4.0 + threshold);
   // The flower never gets the solid square, so it has no heavy dark blocks;
   // its densest stitch is the cross. The monitor behind keeps all five.
-  if (s.r >= s.g) level = min(level, 3.0);
+  if (flower) level = min(level, 3.0);
 
   vec2 p = (gl_FragCoord.xy - (cell + 0.5) * u_cell) / u_cell;
-  float thick = max(0.09, 0.55 / u_cell);
+  float thick = max(0.09, 0.55 / u_cell) * ink;
   float d = 1.0;
   if (level >= 4.0) d = boxDist(p, vec2(0.4));
   else if (level >= 3.0) d = plus(vec2(p.x + p.y, p.y - p.x) * 0.7071068, 0.42, thick);
   else if (level >= 2.0) d = plus(p, 0.38, thick);
-  else if (level >= 1.0) d = length(p) - 0.2;
+  else if (level >= 1.0) d = length(p) - 0.2 * ink;
 
   float soft = 0.6 / u_cell;
   float a = (1.0 - smoothstep(-soft, soft, d)) * u_fade;
@@ -386,6 +391,7 @@ export function BloomField({ className }: { className?: string }) {
       m1: u(dots, "u_m1"),
       m2: u(dots, "u_m2"),
       fade: u(dots, "u_fade"),
+      ink: u(dots, "u_ink"),
     };
 
     const reduce = motionStill();
@@ -397,6 +403,7 @@ export function BloomField({ className }: { className?: string }) {
     const tilt = { x: 0, y: 0, tx: 0, ty: 0 };
     const close = { now: 0, target: 0 };
     let colors: Rgb[] = [];
+    let ink = 1;
     let time = 0;
     let last = 0;
     let frame = 0;
@@ -411,6 +418,10 @@ export function BloomField({ className }: { className?: string }) {
         readColor(wrap, "--monitor-1", [0.56, 0.62, 0.78]),
         readColor(wrap, "--monitor-2", [0.18, 0.25, 0.47]),
       ];
+      const weight = parseFloat(
+        getComputedStyle(wrap).getPropertyValue("--bloom-ink"),
+      );
+      ink = weight > 0 ? weight : 1;
     };
 
     const resize = () => {
@@ -461,6 +472,7 @@ export function BloomField({ className }: { className?: string }) {
           gl.uniform3fv(dotsU.m1, m1);
           gl.uniform3fv(dotsU.m2, m2);
           gl.uniform1f(dotsU.fade, easeOut((age - 0.1) / 0.6));
+          gl.uniform1f(dotsU.ink, ink);
         },
       );
     };

@@ -303,15 +303,21 @@ html:not(.dark) .pill-face:active {
   --pulse-2: #c6f5d7;
 }
 
-/* The flower is inked a shade deeper than the footer's forest, so it holds
-   its own against the grey monitor behind it. */
+/* The flower is inked deeper and greener than the footer's forest. Its
+   palest stitches are a clear mid green, so the petals stand out from the
+   light grey page and the grey monitor behind them. */
 .bloom {
-  --pulse-0: #a9d6bb;
-  --pulse-1: #2c7a50;
-  --pulse-2: #071c11;
+  --pulse-0: #379a62;
+  --pulse-1: #0d6636;
+  --pulse-2: #032814;
+  /* How heavily the flower is stitched, with 1 as drawn. On the light page
+     its stitches are denser and bolder, so the green reads from across the
+     room. The dark page keeps it as drawn. */
+  --bloom-ink: 1.25;
 }
 
 .dark .bloom {
+  --bloom-ink: 1;
   --pulse-0: #163024;
   --pulse-1: #2f8156;
   --pulse-2: #a6e3bd;

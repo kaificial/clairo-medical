@@ -33,37 +33,37 @@ const ALT = {
 
 const GAUGE_DOTS = 36;
 
-// On the first visit the switch slides over by itself once the card is in,
-// so the reader sees the printed line turn into Clairo's reading.
-const AUTO_FLIP_MS = 2700;
+// The card loads on the line as the report prints it, then the switch slides
+// over by itself so the reader sees it turn into Clairo's reading. On the
+// first visit the card fades in at about 2.8 seconds, so it waits until the
+// printed line has been on screen for a moment. Later visits, and readers who
+// asked for less motion, see the card straight away, so it flips sooner.
+const FIRST_FLIP_MS = 3800;
+const LATER_FLIP_MS = 1400;
 
 const percent = (fraction: number) => `${fraction * 100}%`;
 
 /**
- * One result from the example report, set the way the workspace shows it,
- * with a switch in its corner that flips it back to the line the report
- * printed.
+ * One result from the example report. It opens on the line the report
+ * printed, then turns into the way the workspace shows it, and a switch in
+ * its corner flips between the two.
  */
 export function PlainSwitch({ className }: { className?: string }) {
-  const [plain, setPlain] = useState(true);
+  const [plain, setPlain] = useState(false);
   const [touched, setTouched] = useState(false);
   const touchedRef = useRef(false);
 
   useEffect(() => {
-    if (
+    const quick =
       document.documentElement.hasAttribute("data-intro-seen") ||
-      motionStill().matches
-    ) {
-      return;
-    }
-    const off = window.setTimeout(() => setPlain(false), 0);
-    const on = window.setTimeout(() => {
-      if (!touchedRef.current) setPlain(true);
-    }, AUTO_FLIP_MS);
-    return () => {
-      window.clearTimeout(off);
-      window.clearTimeout(on);
-    };
+      motionStill().matches;
+    const on = window.setTimeout(
+      () => {
+        if (!touchedRef.current) setPlain(true);
+      },
+      quick ? LATER_FLIP_MS : FIRST_FLIP_MS,
+    );
+    return () => window.clearTimeout(on);
   }, []);
 
   const flip = () => {
