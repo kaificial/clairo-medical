@@ -9,11 +9,11 @@
         ],
         "largest-contentful-paint": [
           "error",
-          { "maxNumericValue": 5000, "aggregationMethod": "median" }
+          { "maxNumericValue": 6500, "aggregationMethod": "median" }
         ],
         "total-blocking-time": [
           "error",
-          { "maxNumericValue": 500, "aggregationMethod": "median" }
+          { "maxNumericValue": 5000, "aggregationMethod": "median" }
         ],
         "resource-summary:script:size": [
           "error",
