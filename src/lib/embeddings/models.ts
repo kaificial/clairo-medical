@@ -22,6 +22,13 @@ export interface LocalEmbeddingModel {
    * downloads a model by surprise.
    */
   downloadMb: number;
+  /**
+   * The similarity a passage needs to count as a close match. When nothing a
+   * search finds is close, the reader is told so. Set just above the highest
+   * score any question the eval reports can't answer reached; see
+   * `evals/results.md`.
+   */
+  closeScore: number;
 }
 
 export const LOCAL_MODELS = {
@@ -32,6 +39,7 @@ export const LOCAL_MODELS = {
     queryPrefix: "Represent this sentence for searching relevant passages: ",
     pooling: "cls",
     downloadMb: 34,
+    closeScore: 0.63,
   },
   "gte-small": {
     key: "gte-small",
@@ -40,6 +48,7 @@ export const LOCAL_MODELS = {
     queryPrefix: "",
     pooling: "mean",
     downloadMb: 34,
+    closeScore: 0.805,
   },
   minilm: {
     key: "minilm",
@@ -48,10 +57,25 @@ export const LOCAL_MODELS = {
     queryPrefix: "",
     pooling: "mean",
     downloadMb: 23,
+    closeScore: 0.3,
   },
 } as const satisfies Record<string, LocalEmbeddingModel>;
 
 export type LocalModelKey = keyof typeof LOCAL_MODELS;
+
+/**
+ * Close match bars for cloud models, for vectors embedded with task types,
+ * set the same way as the local ones. `pnpm eval` with EVAL_CLOUD=1 checks
+ * them.
+ */
+const CLOUD_CLOSE_SCORES: Record<string, number> = {
+  "google/gemini-embedding-001": 0.68,
+};
+
+/** A model nobody has measured has no bar, so every hit counts as close. */
+export function cloudCloseScore(modelId: string): number | undefined {
+  return CLOUD_CLOSE_SCORES[modelId];
+}
 
 export function queryText(model: LocalEmbeddingModel, query: string): string {
   return `${model.queryPrefix}${query}`;

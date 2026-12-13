@@ -101,8 +101,146 @@ describe("createIndexedDbVectorStore", () => {
     await expect(detached.has("doc")).rejects.toThrow(/not available/);
   });
 
+  it("searches a recently read document from memory", async () => {
+    const factory = new IDBFactory();
+    const reader = createIndexedDbVectorStore({ factory, databaseName: "mem" });
+    const writer = createIndexedDbVectorStore({ factory, databaseName: "mem" });
+    await writer.put("doc", RECORDS);
+    await reader.search("doc", toVector([1, 0, 0]));
+
+    // Another tab replaces it on disk. The reader still holds what it read,
+    // which is the same vectors for the same key in real use.
+    await writer.put("doc", [record("elsewhere", [1, 0, 0])]);
+    const hits = await reader.search("doc", toVector([1, 0, 0]), 1);
+    expect(hits[0]?.chunk.id).toBe("p1#1");
+  });
+
+  it("finds a document saved after a search that found nothing", async () => {
+    expect(await store.search("doc", toVector([1, 0, 0]))).toEqual([]);
+    await store.put("doc", RECORDS);
+    expect(await store.search("doc", toVector([1, 0, 0]))).toHaveLength(3);
+  });
+
   it("stores an empty document without breaking search", async () => {
     await store.put("doc", []);
     expect(await store.search("doc", toVector([1, 0, 0]))).toEqual([]);
+  });
+});
+
+describe("keeping the store small", () => {
+  function storeKeeping(keep: number, factory = new IDBFactory()) {
+    let time = 0;
+    const store = createIndexedDbVectorStore({
+      factory,
+      databaseName: "small",
+      keep,
+      now: () => (time += 1),
+      isStale: (id) => id.startsWith("old:"),
+    });
+    return store;
+  }
+
+  it("keeps only the most recently used documents", async () => {
+    const store = storeKeeping(2);
+    await store.put("a", RECORDS);
+    await store.put("b", RECORDS);
+    await store.put("c", RECORDS);
+
+    expect(await store.has("a")).toBe(false);
+    expect(await store.has("b")).toBe(true);
+    expect(await store.has("c")).toBe(true);
+  });
+
+  it("does not serve a pruned document from memory", async () => {
+    const store = storeKeeping(1);
+    await store.put("a", RECORDS);
+    await store.search("a", toVector([1, 0, 0]));
+    await store.put("b", RECORDS);
+
+    expect(await store.search("a", toVector([1, 0, 0]))).toEqual([]);
+  });
+
+  it("counts opening a document as using it", async () => {
+    const store = storeKeeping(2);
+    await store.put("a", RECORDS);
+    await store.put("b", RECORDS);
+    expect(await store.has("a")).toBe(true);
+    await store.put("c", RECORDS);
+
+    expect(await store.has("b")).toBe(false);
+    expect(await store.has("a")).toBe(true);
+  });
+
+  it("deletes stale ids the next time anything is saved", async () => {
+    const store = storeKeeping(10);
+    await store.put("old:report", RECORDS);
+    await store.put("new", RECORDS);
+
+    expect(await store.has("old:report")).toBe(false);
+    expect(await store.has("new")).toBe(true);
+  });
+
+  // A browser that used Clairo before usage was tracked holds a version 1
+  // database: vectors only, some under ids that are no longer used.
+  it("upgrades an older database, keeping its vectors until there are too many", async () => {
+    const factory = new IDBFactory();
+    await new Promise<void>((resolve, reject) => {
+      const opening = factory.open("small", 1);
+      opening.onupgradeneeded = () =>
+        opening.result.createObjectStore("documents", {
+          keyPath: "documentId",
+        });
+      opening.onsuccess = () => {
+        const db = opening.result;
+        const tx = db.transaction("documents", "readwrite");
+        for (const documentId of ["old:one", "kept-1", "kept-2"]) {
+          tx.objectStore("documents").put({ documentId, records: RECORDS });
+        }
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+      opening.onerror = () => reject(opening.error);
+    });
+
+    const store = storeKeeping(2, factory);
+    expect(await store.has("kept-1")).toBe(true);
+    await store.put("fresh", RECORDS);
+
+    expect(await store.has("old:one")).toBe(false);
+    // kept-1 was opened, so kept-2, never opened since, is the one to go.
+    expect(await store.has("kept-2")).toBe(false);
+    expect(await store.has("kept-1")).toBe(true);
+    expect(await store.has("fresh")).toBe(true);
+  });
+});
+
+describe("when opening the database fails", () => {
+  it("tries again on the next call instead of failing for good", async () => {
+    const real = new IDBFactory();
+    let attempts = 0;
+    const flaky = {
+      open(name: string, version?: number) {
+        attempts += 1;
+        if (attempts === 1) {
+          const failed = {} as IDBOpenDBRequest & { error: DOMException };
+          Object.defineProperty(failed, "error", {
+            value: new DOMException("Blocked for a moment", "UnknownError"),
+          });
+          queueMicrotask(() => failed.onerror?.(new Event("error")));
+          return failed;
+        }
+        return real.open(name, version);
+      },
+    } as unknown as IDBFactory;
+    const retrying = createIndexedDbVectorStore({
+      factory: flaky,
+      databaseName: "test-vectors-retry",
+    });
+
+    await expect(retrying.has("p1")).rejects.toThrow("Blocked for a moment");
+    expect(await retrying.has("p1")).toBe(false);
+    expect(attempts).toBe(2);
   });
 });

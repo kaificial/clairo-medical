@@ -38,6 +38,11 @@ export interface EvalReport {
   document: ExtractedDocument;
   questions: EvalQuestion[];
   /**
+   * Questions a patient might ask that this report has no answer to. Search
+   * should come back empty for them rather than offer unrelated passages.
+   */
+  unanswerable: string[];
+  /**
    * Every result printed in the report's tables. Empty for reports without any,
    * like the CT and MRI.
    */

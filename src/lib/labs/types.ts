@@ -31,10 +31,24 @@ export interface LabRow {
   source: "table" | "model";
 }
 
+/** The part of the body a test is usually read for, as drawn on the body map. */
+export type Organ =
+  | "brain"
+  | "thyroid"
+  | "lungs"
+  | "heart"
+  | "liver"
+  | "pancreas"
+  | "kidney"
+  | "blood"
+  | "bone"
+  | "other";
+
 export interface Analyte {
   key: string;
   label: string;
   name: string;
+  organ: Organ;
   aliases: readonly string[];
   /**
    * Keyed by normalized unit. The empty key is for unitless results such as

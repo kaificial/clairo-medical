@@ -29,6 +29,9 @@ data "aws_iam_policy_document" "pause" {
   statement {
     sid    = "StopPaidCalls"
     effect = "Deny"
+    # The app doesn't call Textract yet, but the workload boundary allows it
+    # (see github-oidc) for the scan reader on the roadmap. Denying it here
+    # means that feature can't spend past the budget the day it ships.
     actions = [
       "bedrock:*",
       "textract:*",

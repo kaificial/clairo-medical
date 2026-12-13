@@ -2,17 +2,15 @@
 
 import { useEffect, useState, type RefObject } from "react";
 
+import { MAX_TERM_CHARS } from "@/lib/api-contract";
+
 /**
  * selectionchange fires on every pixel of a drag. Waiting a moment keeps the
  * Explain button from chasing the cursor around.
  */
 const SETTLE_MS = 150;
 const MIN_LENGTH = 2;
-/**
- * Anything longer is probably someone selecting a paragraph to copy, not a term
- * they want explained.
- */
-const MAX_LENGTH = 300;
+const MAX_LENGTH = MAX_TERM_CHARS;
 
 export interface TextSelection {
   text: string;

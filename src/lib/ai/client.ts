@@ -1,7 +1,10 @@
+import type { GroundedActions } from "@/lib/actions";
+import type { EmbedTask, FeedbackReason, Rating } from "@/lib/api-contract";
 import type { GroundedRows } from "@/lib/labs";
 import type { Chunk } from "@/lib/pdf";
 
 import type { ChatMessage } from "./prompt";
+import type { AnswerStyle } from "./style";
 import { readEventStream } from "./transport";
 
 /**
@@ -81,14 +84,27 @@ interface StreamOptions {
    * while it's being written.
    */
   onDelta?: (delta: string) => void;
+  /**
+   * Called with the answer's id when the server keeps usage records, so the
+   * reader can rate the answer afterwards.
+   */
+  onAnswerId?: (id: string) => void;
+  /** The reader's reading level and language. */
+  style?: AnswerStyle;
 }
 
 async function streamAnswer(
   endpoint: string,
   payload: unknown,
-  { signal, onDelta }: StreamOptions,
+  { signal, onDelta, onAnswerId, style }: StreamOptions,
 ): Promise<string> {
-  const response = await post(endpoint, payload, signal);
+  const response = await post(
+    endpoint,
+    style ? { ...(payload as object), style } : payload,
+    signal,
+  );
+  const answerId = response.headers.get("x-answer-id");
+  if (answerId) onAnswerId?.(answerId);
   if (!response.body) {
     throw new AiRequestFailedError(`The request failed (${response.status}).`);
   }
@@ -137,7 +153,7 @@ export function explainTerm({
 }
 
 /**
- * Rewrites an answer already on screen so a fifth grader could follow it.
+ * Rewrites an answer already on screen at about a sixth grade reading level.
  */
 export function simplifyText({
   text,
@@ -159,14 +175,63 @@ export async function readLabsWithAi(
 }
 
 /**
- * Embeds passages with the cloud model, for readers who chose it over on-device
- * search. Returns one vector per value, in order.
+ * Sends only the passages that ask for something, plus the report date the
+ * browser read. Items come back already checked against those passages.
+ */
+export async function readActionsWithAi(
+  passages: readonly Chunk[],
+  reportDate: string | null,
+  signal?: AbortSignal,
+): Promise<GroundedActions> {
+  const response = await post("/api/actions", { passages, reportDate }, signal);
+  return (await response.json()) as GroundedActions;
+}
+
+/**
+ * Embeds texts with the cloud model, for readers who chose it over on-device
+ * search. Say whether they are questions or passages; the two are embedded
+ * differently. Returns one vector per value, in order.
  */
 export async function embedViaApi(
   values: readonly string[],
-  signal?: AbortSignal,
+  { task, signal }: { task?: EmbedTask; signal?: AbortSignal } = {},
 ): Promise<number[][]> {
-  const response = await post("/api/embed", { values }, signal);
+  const response = await post("/api/embed", { values, task }, signal);
   const { embeddings } = (await response.json()) as { embeddings: number[][] };
   return embeddings;
+}
+
+/**
+ * A thumbs up or down on one answer, with an optional reason from a fixed
+ * list. Nothing the reader typed and nothing from the report is sent.
+ */
+export async function rateAnswer({
+  answerId,
+  rating,
+  reason = null,
+  retryAfterMs = 1_500,
+}: {
+  answerId: string;
+  rating: Rating;
+  reason?: FeedbackReason | null;
+  /** How long to wait before the one retry. Tests set it to 0. */
+  retryAfterMs?: number;
+}): Promise<void> {
+  const send = () =>
+    fetch("/api/feedback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ answerId, rating, reason }),
+    });
+
+  let response = await send();
+  // The answer's record is written while it streams, so a very quick rating
+  // can arrive first. Give it a moment and try once more.
+  if (response.status === 404) {
+    await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
+    response = await send();
+  }
+  if (!response.ok) {
+    throw new AiRequestFailedError(await errorMessage(response));
+  }
 }

@@ -1,10 +1,19 @@
 # transformers.js is pinned so the search eval stays comparable, but two of the
 # Node helpers it pulls in had security fixes since. Use the fixed versions.
 overrides:
-  sharp: ^0.35.4
+  sharp: ^0.35.5
   adm-zip: ^0.6.1
+  # Security fixes in build tooling that Sentry and Better Auth pull in.
+  # Only the 5.x line is lifted: ESLint's minimatch 3 still needs 1.x, and
+  # forcing 5.x onto it crashes ESLint.
+  "brace-expansion@>=5": ^5.0.12
+  vite: ^8.2.4
+  # Zod before 4.6.6 can run out of memory on oversized input
+  # (GHSA-mrhx-c7xc-m3w5). @vercel/cli-config pins an older 4.x exactly.
+  "zod@>=4 <4.6.6": ^4.6.6
 
 allowBuilds:
+  esbuild: false
   onnxruntime-node: false
   protobufjs: false
   sharp: false

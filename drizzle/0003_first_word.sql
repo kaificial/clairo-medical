@@ -1,0 +1,1 @@
+ALTER TABLE "ai_call" ADD COLUMN "first_word_ms" integer;

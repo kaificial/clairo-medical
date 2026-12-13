@@ -79,6 +79,27 @@ describe("toEventStream", () => {
   });
 });
 
+describe("toEventStream when the reader leaves", () => {
+  it("says so, so the model can stop", async () => {
+    let cancelled = false;
+    async function* endless() {
+      for (;;) yield "word ";
+    }
+    const stream = toEventStream({
+      deltas: endless(),
+      describe: () => "no",
+      onCancel: () => {
+        cancelled = true;
+      },
+    });
+
+    const reader = stream.getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(cancelled).toBe(true);
+  });
+});
+
 describe("readEventStream", () => {
   it("reassembles deltas split across chunks", async () => {
     const seen: string[] = [];

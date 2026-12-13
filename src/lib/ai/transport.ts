@@ -47,12 +47,17 @@ export function toEventStream({
   deltas,
   describe,
   failure,
+  onCancel,
 }: {
   deltas: AsyncIterable<string>;
   describe: (cause: unknown) => string;
   failure?: () => unknown;
+  /** Called when the reader stops reading before the answer is done. */
+  onCancel?: () => void;
 }): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
+
+  let open = true;
 
   return new ReadableStream({
     async start(controller) {
@@ -61,15 +66,21 @@ export function toEventStream({
 
       try {
         for await (const text of deltas) {
+          // The reader went away. Stop pulling, which ends the model's stream.
+          if (!open) return;
           if (text.length > 0) send({ type: "delta", text });
         }
         const late = failure?.();
         if (late != null) send({ type: "error", message: describe(late) });
       } catch (cause) {
-        send({ type: "error", message: describe(cause) });
+        if (open) send({ type: "error", message: describe(cause) });
       } finally {
-        controller.close();
+        if (open) controller.close();
       }
+    },
+    cancel() {
+      open = false;
+      onCancel?.();
     },
   });
 }

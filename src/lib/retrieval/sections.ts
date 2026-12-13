@@ -60,6 +60,6 @@ export function sectionStrategy(chunks: readonly Chunk[]): Strategy {
         ),
       )
       .slice(0, limit)
-      .map((chunk) => ({ chunk, score: 1 }));
+      .map((chunk) => ({ chunk, score: 1, close: true }));
   };
 }

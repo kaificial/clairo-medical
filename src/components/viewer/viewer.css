@@ -1,0 +1,227 @@
+/* The analysis workspace borrows the home page's materials. The page is the
+   same warm paper, panels are paper cards, and anything that reads out a
+   number sits on the graphite slab from the letterhead, with its figures set
+   in the same dots as the halftone mark. */
+
+html:has(main[data-viewer]) {
+  --site-width: 82rem;
+}
+
+html:not(.dark):has(main[data-viewer]) {
+  --background: #f8f7f3;
+}
+
+main[data-viewer] + footer {
+  margin-top: 0;
+}
+
+/* The small print sits on the page without a rule, as on the home page. */
+html:has(main[data-viewer]) :is(body > footer, body > footer > div) {
+  border-color: transparent;
+}
+
+/* A search result, marked on the page. The green is see-through, so the
+   printed words under it stay as dark as they were. */
+.textLayer .search-hit {
+  --hit: rgb(120 220 150 / 0.42);
+  border-radius: 2px;
+  background-color: var(--hit);
+  mix-blend-mode: multiply;
+  box-shadow: 0 0 0 2px var(--hit);
+}
+
+.dark .textLayer .search-hit {
+  --hit: rgb(134 239 172 / 0.3);
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .textLayer .search-hit {
+    animation: hit-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* In the components layer, so a utility class on an element still wins. */
+@layer components {
+  /* Small mono caption above a block. */
+  .eyebrow {
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  /* A paper card: the panels that hold reading matter. */
+  .paper-card {
+    border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow:
+      0 1px 2px rgb(20 20 20 / 0.04),
+      0 12px 32px -20px rgb(20 20 20 / 0.18);
+  }
+
+  .dark .paper-card {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.3),
+      0 12px 32px -20px rgb(0 0 0 / 0.7);
+  }
+
+  /* The instrument surface: tiles, the viewer toolbar, the explain pill. In
+     light mode it is a raised sheet of white, in dark mode the graphite slab
+     from the letterhead. */
+  .slab {
+    color: var(--foreground);
+    border-radius: 14px;
+    background: linear-gradient(#ffffff, #f4f4f0);
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 0 0 1px rgb(20 20 20 / 0.1),
+      0 1px 2px rgb(20 20 20 / 0.05),
+      0 12px 28px -18px rgb(20 20 20 / 0.25);
+  }
+
+  .dark .slab {
+    background:
+      linear-gradient(rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 45%),
+      linear-gradient(#2c3034, #1f2225);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      inset 0 -1px 0 rgb(0 0 0 / 0.3),
+      0 0 0 1px rgb(0 0 0 / 0.6),
+      0 10px 24px -14px rgb(0 0 0 / 0.7);
+  }
+
+  /* A recessed well on the slab, for the page counter and the zoom level. It
+     reads like the glass over a small display. */
+  .slab-well {
+    border-radius: 7px;
+    background: rgb(20 20 20 / 0.05);
+    box-shadow:
+      inset 0 1px 2px rgb(20 20 20 / 0.12),
+      0 1px 0 #ffffff;
+  }
+
+  .dark .slab-well {
+    background: rgb(0 0 0 / 0.28);
+    box-shadow:
+      inset 0 1px 2px rgb(0 0 0 / 0.45),
+      0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  /* The isometric mark on the Ask tab: its top face rises off the edge
+     under the pointer and settles back with a small overshoot. */
+  .iso-logo-top {
+    transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .group\/tab:hover .iso-logo-top {
+      transform: translateY(-1.6px);
+    }
+  }
+
+  /* The dotted gauge under each lab result. The band dots are the range, the
+     big dot is this reading. */
+  .dot-track {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 10px;
+  }
+
+  .dot-track > span {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--foreground) 18%, transparent);
+  }
+
+  .dot-track > span[data-band] {
+    background: color-mix(in oklab, var(--success) 75%, transparent);
+  }
+
+  /* A field on paper: the search box and the question box. */
+  .paper-field {
+    border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+    border-radius: 10px;
+    background: var(--card);
+    box-shadow:
+      inset 0 1px 2px rgb(20 20 20 / 0.04),
+      0 1px 0 rgb(255 255 255 / 0.6);
+    transition:
+      border-color 300ms ease,
+      box-shadow 300ms ease;
+  }
+
+  .dark .paper-field {
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+
+  .paper-field:focus-within {
+    border-color: var(--ring);
+    box-shadow:
+      inset 0 1px 2px rgb(20 20 20 / 0.04),
+      0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
+  }
+
+  /* A keyboard hint, cut like a small key. */
+  .key-cap {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid color-mix(in oklab, var(--foreground) 16%, transparent);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding-inline: 4px;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+  }
+
+  /* The segmented control for the side panel. The pill under the chosen tab is
+     the glossy white of the hero pill on the home page. */
+  .segmented {
+    border-radius: 11px;
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    box-shadow: inset 0 1px 2px rgb(20 20 20 / 0.08);
+  }
+
+  .segment-pill {
+    border-radius: 8px;
+    background: linear-gradient(#ffffff, #f6f6f3 48%, #ecece8 52%, #f3f3f0);
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 0 0 1px rgb(20 20 20 / 0.12),
+      0 2px 5px rgb(20 20 20 / 0.1);
+  }
+
+  .dark .segment-pill {
+    background: linear-gradient(#45494d, #383b3f 48%, #2e3134 52%, #34373b);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 0 0 1px rgb(0 0 0 / 0.5),
+      0 2px 5px rgb(0 0 0 / 0.4);
+  }
+
+  /* The timeline rule in next steps: a column of dots. */
+  .dot-rule {
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--foreground) 28%, transparent) 1px,
+      transparent 1.4px
+    );
+    background-size: 4px 6px;
+    background-repeat: repeat-y;
+    background-position: center top;
+  }
+}
+
+@keyframes hit-in {
+  from {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}

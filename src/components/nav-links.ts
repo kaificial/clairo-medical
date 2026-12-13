@@ -1,4 +1,6 @@
 export const NAV_LINKS = [
-  { href: "/#how", label: "How it works" },
-  { href: "/#privacy", label: "Privacy" },
+  { href: "/viewer?example=1", label: "Example report" },
+  { href: "/privacy", label: "Privacy" },
 ] as const;
+
+export const GITHUB_URL = "https://github.com/kaificial/clairo-medical";

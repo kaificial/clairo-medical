@@ -33,6 +33,12 @@ describe("sectionStrategy", () => {
     expect(await ids("What new medicines am I on?")).toEqual(["meds"]);
   });
 
+  it("counts a heading match as a close match", async () => {
+    const strategy = sectionStrategy(chunks);
+    const hits = await strategy("What did the scan find overall?", 5);
+    expect(hits.every((hit) => hit.close)).toBe(true);
+  });
+
   it("stays out of questions about a specific value", async () => {
     expect(await ids("What was my potassium?")).toEqual([]);
   });

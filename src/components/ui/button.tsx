@@ -7,15 +7,13 @@ import { cn } from "@/lib/utils";
 // Each variant also has a hover effect drawn on a pseudo-element, which lives
 // in button.css because Tailwind classes cannot describe it neatly.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:transition-transform [&_svg]:duration-300 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/70 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:transition-transform [&_svg]:duration-300 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground hover:shadow-[0_8px_22px_-10px] hover:shadow-foreground/50",
+        default: "bg-primary text-primary-foreground",
         outline:
-          "border bg-background shadow-xs hover:border-foreground/25 dark:border-input dark:bg-input/30",
-        secondary: "bg-secondary text-secondary-foreground",
+          "border border-foreground/25 bg-card hover:border-foreground/50",
         ghost: "",
       },
       size: {

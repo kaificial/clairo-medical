@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { firstThatAnswers } from "@/lib/ai/fallback";
 import { extractLabRows } from "@/lib/ai/lab-extraction";
-import { aiRoute, chatModels, chunkSchema } from "@/lib/ai/server";
+import { aiRoute, chunkSchema, modelsFor, noteUsage } from "@/lib/ai/server";
+import { TASKS } from "@/lib/ai/tasks";
 import { MAX_LAB_PASSAGES } from "@/lib/labs";
 
 /**
@@ -21,9 +22,19 @@ export const POST = aiRoute({
   handle: async ({ passages }, request) =>
     Response.json(
       await firstThatAnswers(
-        chatModels(),
-        ({ model }) =>
-          extractLabRows({ model, passages, signal: request.signal }),
+        modelsFor("labs"),
+        ({ id, model }) =>
+          extractLabRows({
+            model,
+            passages,
+            signal: request.signal,
+            onUsage: (usage) =>
+              noteUsage({
+                model: id,
+                promptVersion: TASKS.labs.version,
+                ...usage,
+              }),
+          }),
         request.signal,
       ),
       { headers: { "cache-control": "no-store" } },

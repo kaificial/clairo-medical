@@ -8,9 +8,13 @@ const B = 0.75;
 /**
  * Words that tell us nothing in a medical report. The list is deliberately
  * short, because units, numbers and clinical shorthand all need to survive.
+ * It includes the words people ask questions with, like "what did it show",
+ * since a report saying "the scan shows" is no answer to any question by
+ * itself.
  */
 const STOP_WORDS = new Set([
   "a",
+  "am",
   "an",
   "and",
   "are",
@@ -20,6 +24,10 @@ const STOP_WORDS = new Set([
   "been",
   "but",
   "by",
+  "can",
+  "did",
+  "do",
+  "does",
   "for",
   "from",
   "had",
@@ -28,17 +36,21 @@ const STOP_WORDS = new Set([
   "he",
   "her",
   "his",
+  "how",
   "if",
   "in",
   "into",
   "is",
   "it",
   "its",
+  "me",
+  "my",
   "of",
   "on",
   "or",
   "our",
   "she",
+  "show",
   "that",
   "the",
   "their",
@@ -48,6 +60,10 @@ const STOP_WORDS = new Set([
   "to",
   "was",
   "were",
+  "what",
+  "when",
+  "which",
+  "why",
   "will",
   "with",
   "you",
@@ -70,9 +86,12 @@ function singular(word: string): string {
 export function tokenize(text: string): string[] {
   const raw = text.toLowerCase().match(/\d+(?:\.\d+)?|[a-z]+/g) ?? [];
 
+  // Stop words are checked again after the plural is stripped, so "shows" is
+  // dropped along with "show".
   return raw
     .filter((token) => token.length >= 2 && !STOP_WORDS.has(token))
-    .map((token) => (/^\d/.test(token) ? token : singular(token)));
+    .map((token) => (/^\d/.test(token) ? token : singular(token)))
+    .filter((token) => !STOP_WORDS.has(token));
 }
 
 function countTerms(tokens: string[]): Map<string, number> {
@@ -128,6 +147,7 @@ export function lexicalStrategy(chunks: readonly Chunk[]): Strategy {
       .map((entry): RetrievalHit => ({
         chunk: entry.chunk,
         score: score(entry, terms),
+        close: true,
       }))
       .filter((hit) => hit.score > 0)
       .sort(byScore)

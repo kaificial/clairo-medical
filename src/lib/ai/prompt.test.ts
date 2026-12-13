@@ -3,13 +3,19 @@ import { describe, expect, it } from "vitest";
 import type { Chunk } from "@/lib/pdf";
 
 import {
+  buildActionPrompt,
   buildChatPrompt,
   buildDefinitionPrompt,
+  buildExactDefinitionPrompt,
+  buildLabPrompt,
+  buildSimplifyPrompt,
   CHAT_INSTRUCTIONS,
   DEFINITION_INSTRUCTIONS,
   formatPassage,
   formatPassages,
 } from "./prompt";
+import { SIMPLE_READING_LEVEL } from "./style";
+import { TASKS } from "./tasks";
 
 function chunk(
   id: string,
@@ -24,7 +30,7 @@ function chunk(
 describe("formatPassage", () => {
   it("labels a passage with its number and page", () => {
     expect(formatPassage(chunk("p2#1", "ALT 1001 IU/L.", 2), 0)).toBe(
-      "[1] (p.2)\nALT 1001 IU/L.",
+      "Passage 1 (page 2)\nALT 1001 IU/L.",
     );
   });
 
@@ -34,12 +40,14 @@ describe("formatPassage", () => {
       1,
     );
 
-    expect(formatted).toContain("[2] (p.2 · SUMMARY > Investigations)");
+    expect(formatted).toContain(
+      "Passage 2 (page 2 · SUMMARY > Investigations)",
+    );
   });
 
   it("shows a page range for a passage that spans pages", () => {
     expect(formatPassage(chunk("p1#1", "text", 1, [], 2), 0)).toContain(
-      "(p.1-2)",
+      "(pages 1-2)",
     );
   });
 });
@@ -51,7 +59,7 @@ describe("formatPassages", () => {
       chunk("b", "second", 2),
     ]);
 
-    expect(out.indexOf("[1]")).toBeLessThan(out.indexOf("[2]"));
+    expect(out.indexOf("Passage 1")).toBeLessThan(out.indexOf("Passage 2"));
   });
 
   it("drops the weakest matches to stay under the budget", () => {
@@ -65,7 +73,7 @@ describe("formatPassages", () => {
 
   it("keeps the best passage even when it alone exceeds the budget", () => {
     const out = formatPassages([chunk("a", "x".repeat(500), 1)], 100);
-    expect(out).toContain("[1]");
+    expect(out).toContain("Passage 1");
   });
 
   it("returns nothing for no passages", () => {
@@ -93,6 +101,9 @@ describe("buildChatPrompt", () => {
     });
 
     expect(messages.at(-1)?.content).toContain("No passages");
+    expect(messages.at(-1)?.content).toContain(
+      "Do not state any value, finding, date or page number",
+    );
   });
 
   it("keeps prior turns ahead of the new question", () => {
@@ -160,5 +171,86 @@ describe("buildDefinitionPrompt", () => {
     });
 
     expect(messages[0]?.content).not.toContain("second");
+  });
+});
+
+describe("answer style", () => {
+  const passages: Chunk[] = [
+    {
+      id: "c1",
+      text: "ALT 90 IU/L (H)",
+      page: 2,
+      endPage: 2,
+      headings: [],
+      kind: "table",
+    },
+  ];
+
+  it("leaves the standard prompt exactly as it was", () => {
+    const plain = buildChatPrompt({ question: "Is ALT high?", passages });
+    const standard = buildChatPrompt({
+      question: "Is ALT high?",
+      passages,
+      style: { level: "standard", language: "en" },
+    });
+    expect(standard.instructions).toBe(plain.instructions);
+    expect(plain.instructions).toBe(CHAT_INSTRUCTIONS);
+  });
+
+  it("adds the reading level and language, keeping citations as printed", () => {
+    const { instructions } = buildChatPrompt({
+      question: "¿Está alto el ALT?",
+      passages,
+      style: { level: "simple", language: "es" },
+    });
+    expect(instructions).toContain("sixth grade");
+    expect(instructions).toContain("in Spanish");
+    expect(instructions).toContain("[p.N] citation exactly as written");
+  });
+
+  it("carries only the language into a simplified answer", () => {
+    const { instructions } = buildSimplifyPrompt("ALT is high [p.2].", {
+      level: "detailed",
+      language: "fr",
+    });
+    expect(instructions).toContain("in French");
+    expect(instructions).not.toContain("medical vocabulary");
+  });
+});
+
+describe("every prompt", () => {
+  const built = [
+    buildChatPrompt({ question: "?", passages: [] }),
+    buildDefinitionPrompt({ term: "ALT", passages: [] }),
+    buildExactDefinitionPrompt("ALT"),
+    buildSimplifyPrompt("ALT is high [p.2]."),
+    buildLabPrompt([chunk("c1", "ALT 90")]),
+    buildActionPrompt([chunk("c1", "Repeat in 6 weeks.")]),
+  ];
+
+  it("names its task, which carries its version", () => {
+    expect(built.map((prompt) => prompt.task)).toEqual([
+      "chat",
+      "define",
+      "exact",
+      "simplify",
+      "labs",
+      "actions",
+    ]);
+    for (const prompt of built) {
+      expect(TASKS[prompt.task].version).toMatch(/^[a-z]+-\d+$/);
+    }
+  });
+
+  it("tells answers about the report to copy values and units as printed", () => {
+    expect(CHAT_INSTRUCTIONS).toContain("exactly as the passage prints it");
+    expect(DEFINITION_INSTRUCTIONS).toContain("exactly as printed");
+    expect(DEFINITION_INSTRUCTIONS).toContain("Say only what the passage says");
+  });
+
+  it("simplifies to the same reading level the Simple style uses", () => {
+    expect(buildSimplifyPrompt("x").instructions).toContain(
+      SIMPLE_READING_LEVEL,
+    );
   });
 });

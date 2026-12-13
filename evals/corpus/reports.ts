@@ -88,6 +88,11 @@ const cbcBmp: EvalReport = {
       relevant: ["Suggest iron studies"],
     },
   ],
+  unanswerable: [
+    "What did my chest X-ray show?",
+    "Is my cholesterol too high?",
+    "Is my thyroid working normally?",
+  ],
   labs: [
     { name: "WBC", value: 12.4, status: "high" },
     { name: "RBC", value: 4.52, status: "normal" },
@@ -180,6 +185,11 @@ const lipidThyroid: EvalReport = {
       relevant: ["Vitamin D"],
     },
   ],
+  unanswerable: [
+    "Do I have a urinary tract infection?",
+    "Did the scan show a tumor?",
+    "Are my kidneys working properly?",
+  ],
   labs: [
     { name: "Total Cholesterol", value: 232, status: "high" },
     { name: "HDL Cholesterol", value: 38, status: "low" },
@@ -267,6 +277,11 @@ const ctAbdomen: EvalReport = {
       kind: "paraphrase",
       relevant: ["free intraperitoneal air"],
     },
+  ],
+  unanswerable: [
+    "What is my cholesterol?",
+    "Is my thyroid working?",
+    "Do I need new glasses?",
   ],
   labs: [],
 };
@@ -359,6 +374,11 @@ const heartFailure: EvalReport = {
       relevant: ["4.2 kg"],
     },
   ],
+  unanswerable: [
+    "Did they find a broken bone?",
+    "Is my vitamin D low?",
+    "Do I have gallstones?",
+  ],
   labs: [
     { name: "Sodium", value: 136, status: "normal" },
     { name: "Potassium", value: 4.1, status: "normal" },
@@ -424,6 +444,11 @@ const liverSi: EvalReport = {
       kind: "lexical",
       relevant: ["Platelets"],
     },
+  ],
+  unanswerable: [
+    "What did the MRI of my knee show?",
+    "Is my heart rhythm normal?",
+    "Do I have asthma?",
   ],
   labs: [
     { name: "ALT", value: 88, status: "high" },
@@ -493,6 +518,11 @@ const mriSpine: EvalReport = {
       kind: "paraphrase",
       relevant: ["protrusion"],
     },
+  ],
+  unanswerable: [
+    "What is my blood sugar?",
+    "Is my liver healthy?",
+    "Do I have high blood pressure?",
   ],
   labs: [],
 };

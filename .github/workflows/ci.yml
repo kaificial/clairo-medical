@@ -43,11 +43,61 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Unit tests
-        run: pnpm test
+      # Fails if coverage of src/lib drops below the floor in vitest.config.mts.
+      - name: Unit tests with coverage
+        run: pnpm test:coverage
+
+      # A real Postgres with pgvector, running inside the test process.
+      - name: Database tests
+        run: pnpm test:db
+
+      # Checks that the migration history in drizzle/ is consistent.
+      - name: Migrations match the schema
+        run: pnpm db:check
+
+      # Known high severity problems in packages the site runs. Build-only
+      # tooling isn't checked here; Dependabot (.github/dependabot.yml) opens
+      # pull requests for security fixes across every package.
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level high
 
       - name: Build
         run: pnpm build
+
+  # Applies new database migrations to production after a person approves,
+  # the same way infra.yml applies Terraform. It only runs once the
+  # repository variable MIGRATE_PRODUCTION is "true" and the secret
+  # DATABASE_URL_PRODUCTION (Neon's direct, unpooled address) exists.
+  # Migrations must only add things (new tables, new nullable columns), so the
+  # running site keeps working while the new deploy rolls out.
+  migrate:
+    name: migrate production database
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MIGRATE_PRODUCTION == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply migrations
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
 
   eval:
     name: retrieval and lab parsing eval
@@ -88,6 +138,13 @@ jobs:
   e2e:
     name: end to end
     runs-on: ubuntu-latest
+    # Accounts are switched on, the way production runs, with a throwaway
+    # database inside the server process and email sign-in for the test user.
+    # None of these are real secrets.
+    env:
+      DATABASE_URL: pglite:memory
+      BETTER_AUTH_SECRET: e2e-only-secret-not-used-anywhere-else
+      AUTH_EMAIL_PASSWORD: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

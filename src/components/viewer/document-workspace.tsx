@@ -1,14 +1,24 @@
 "use client";
 
-import { FileText, Upload, X } from "lucide-react";
+import { ShieldCheck, Upload, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { HalftoneMark } from "@/components/halftone-mark";
 import { Button } from "@/components/ui/button";
+import { readLabTables } from "@/lib/labs";
+import { motionStill } from "@/lib/motion";
+import type { SavedResult } from "@/lib/library/history";
 import { toChunks, type ExtractedDocument } from "@/lib/pdf";
+import { snippet } from "@/lib/retrieval";
 import { cn } from "@/lib/utils";
 
-import { InsightPanel } from "./insight-panel";
+import { AccountTools } from "./account-tools";
+import { InsightPanel, type Tab } from "./insight-panel";
+import type { SearchFocus } from "./pdf-viewer";
+import { pageOfPassage } from "./search-highlight";
+import { useNextSteps } from "./use-next-steps";
+import { readPickedFile, SAMPLE, type Source } from "./open-file";
 import { SearchPanel, useDocumentSearch } from "./search-panel";
 import { SelectionExplainer } from "./selection-explainer";
 
@@ -21,49 +31,19 @@ const PdfViewer = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="bg-muted/40 shimmer flex min-h-[60vh] flex-1 items-center justify-center rounded-xl border">
-        <p className="text-muted-foreground text-sm">Loading viewer...</p>
+      <div className="paper-card bg-muted/40 flex min-h-[60vh] flex-1 items-center justify-center">
+        <p role="status" className="eyebrow shimmer rounded-[3px] px-3 py-1">
+          Loading viewer...
+        </p>
       </div>
     ),
   },
 );
 
-const MAX_MB = 25;
-
-interface Source {
-  name: string;
-  url: string;
-  /**
-   * The same file always gets the same id, so reopening it finds the embeddings
-   * saved last time instead of computing them again.
-   */
-  id: string;
-}
-
-const SAMPLE: Source = {
-  name: "Example discharge summary",
-  url: "/example-medical.pdf",
-  id: "sample:example-medical",
-};
-
-/**
- * Checks a file before we try to open it, and returns the message to show when
- * it can't be used.
- */
-function problemWith(file: File): string | null {
-  const pdf =
-    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-  if (!pdf) return "That file is not a PDF.";
-  if (file.size === 0) return "That file is empty.";
-  if (file.size > MAX_MB * 1024 * 1024) {
-    return `That PDF is larger than ${MAX_MB} MB.`;
-  }
-  return null;
-}
-
 export function DocumentWorkspace({
   aiEnabled,
-  semanticEnabled,
+  cloudEmbeddingModel,
+  accounts = false,
   openExample,
   className,
 }: {
@@ -73,10 +53,12 @@ export function DocumentWorkspace({
    */
   aiEnabled: boolean;
   /**
-   * Cloud semantic search needs an embedding model too. On-device search works
-   * either way.
+   * The cloud embedding model, or null when there is none. Cloud semantic
+   * search needs it; on-device search works either way.
    */
-  semanticEnabled: boolean;
+  cloudEmbeddingModel: string | null;
+  /** Whether sign-in exists on this site, so saving reports is possible. */
+  accounts?: boolean;
   /**
    * Opens the bundled sample straight away, for the landing page's "Try the
    * example" link.
@@ -99,34 +81,56 @@ export function DocumentWorkspace({
     };
   }, [source]);
 
-  function openFile(file: File) {
-    const problem = problemWith(file);
-    setError(problem);
-    if (problem) return;
+  // Counts files picked, so a slow fingerprint of an earlier file can't
+  // replace one picked after it.
+  const picks = useRef(0);
 
+  async function openFile(file: File) {
+    const pick = (picks.current += 1);
+    const picked = await readPickedFile(file);
+    if (pick !== picks.current) return;
+
+    if (!picked.ok) {
+      setError(picked.error);
+      return;
+    }
+    setError(null);
     setSource({
-      name: file.name,
+      name: picked.name,
       url: URL.createObjectURL(file),
-      id: `file:${file.name}:${file.size}`,
+      id: picked.id,
     });
   }
 
+  // Cleared first, so picking the same file again still counts as a change.
+  function browse() {
+    const input = inputRef.current;
+    if (!input) return;
+    input.value = "";
+    input.click();
+  }
+
   function close() {
+    picks.current += 1;
     setSource(null);
     setError(null);
     if (inputRef.current) inputRef.current.value = "";
   }
 
   return (
-    <div className={cn("flex flex-col gap-4", className)}>
+    <div className={cn("flex flex-col gap-3", className)}>
       <input
         ref={inputRef}
         type="file"
         accept="application/pdf,.pdf"
+        aria-label="Choose a PDF report"
+        // The "Choose a PDF" and "Open another" buttons open this, so it needs
+        // no Tab stop of its own.
+        tabIndex={-1}
         className="sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0];
-          if (file) openFile(file);
+          if (file) void openFile(file);
         }}
       />
 
@@ -135,17 +139,20 @@ export function DocumentWorkspace({
           key={source.url}
           source={source}
           aiEnabled={aiEnabled}
-          semanticEnabled={semanticEnabled}
-          onOpenAnother={() => inputRef.current?.click()}
+          cloudEmbeddingModel={cloudEmbeddingModel}
+          accounts={accounts}
+          error={error}
+          onOpenAnother={browse}
           onClose={close}
         />
       ) : (
         <DropZone
           error={error}
-          onFile={openFile}
+          onFile={(file) => void openFile(file)}
           onError={setError}
-          onBrowse={() => inputRef.current?.click()}
+          onBrowse={browse}
           onSample={() => {
+            picks.current += 1;
             setError(null);
             setSource(SAMPLE);
           }}
@@ -163,28 +170,63 @@ export function DocumentWorkspace({
 function DocumentView({
   source,
   aiEnabled,
-  semanticEnabled,
+  cloudEmbeddingModel,
+  accounts,
+  error,
   onOpenAnother,
   onClose,
 }: {
   source: Source;
   aiEnabled: boolean;
-  semanticEnabled: boolean;
+  cloudEmbeddingModel: string | null;
+  accounts: boolean;
+  /** Why the last file picked with "Open another" could not be opened. */
+  error: string | null;
   onOpenAnother: () => void;
   onClose: () => void;
 }) {
   const [extracted, setExtracted] = useState<ExtractedDocument | null>(null);
   const [page, setPage] = useState(1);
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [focus, setFocus] = useState<SearchFocus | null>(null);
+  const [unreadable, setUnreadable] = useState(false);
   const viewerRef = useRef<HTMLDivElement>(null);
 
   const chunks = useMemo(
     () => (extracted ? toChunks(extracted) : null),
     [extracted],
   );
+  const tableRows = useMemo(
+    () => (extracted ? readLabTables(extracted) : null),
+    [extracted],
+  );
+  const steps = useNextSteps(chunks);
+  const [saved, setSaved] = useState<ReadonlyMap<
+    string,
+    readonly SavedResult[]
+  > | null>(null);
   const { search, semantic, enableSemantic } = useDocumentSearch(
     source.id,
     chunks,
+    cloudEmbeddingModel,
   );
+
+  // A jump from anywhere but search drops the old search mark. On a phone the
+  // panel sits below the report, so the report is brought back into view.
+  function jump(to: number) {
+    setFocus(null);
+    setPage(to);
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const { top, bottom } = viewer.getBoundingClientRect();
+    const shown = Math.min(bottom, window.innerHeight) - Math.max(top, 0);
+    if (shown < window.innerHeight / 3) {
+      viewer.scrollIntoView({
+        block: "start",
+        behavior: motionStill().matches ? "auto" : "smooth",
+      });
+    }
+  }
 
   const sections = extracted?.pages.reduce(
     (total, { blocks }) =>
@@ -194,21 +236,41 @@ function DocumentView({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <FileText className="text-muted-foreground size-4 shrink-0" />
-          <span className="truncate text-sm font-medium">{source.name}</span>
-          {extracted ? (
-            <span className="text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-1 shrink-0 font-mono text-xs motion-safe:duration-500">
-              {extracted.pages.length} pages · {sections} sections
+      <div className="paper-card flex flex-wrap items-center justify-between gap-3 py-2 pr-2 pl-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">
+            <span className="block truncate text-sm font-medium">
+              {source.name}
             </span>
-          ) : null}
+            <span className="eyebrow block">
+              {extracted ? (
+                <span className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-1 inline-block motion-safe:duration-500">
+                  {extracted.pages.length} pages · {sections} sections
+                </span>
+              ) : unreadable ? (
+                "Could not be read"
+              ) : (
+                "Reading the file"
+              )}
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {accounts ? (
+            <AccountTools
+              title={source.name}
+              documentId={source.id}
+              pageCount={extracted?.pages.length ?? null}
+              labRows={tableRows}
+              actions={steps.items}
+              chunks={chunks}
+              onSavedReadings={setSaved}
+            />
+          ) : null}
           <Button
             variant="outline"
             size="sm"
-            className="rounded-pill"
+            className="h-8 rounded-[7px]"
             onClick={onOpenAnother}
           >
             <Upload className="group-hover/button:-translate-y-0.5" />
@@ -217,7 +279,7 @@ function DocumentView({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="rounded-pill"
+            className="rounded-full"
             aria-label="Close document"
             onClick={onClose}
           >
@@ -226,14 +288,35 @@ function DocumentView({
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
+      {error ? <OpenError message={error} /> : null}
+
+      <div className="flex flex-col gap-3 lg:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           <SearchPanel
             search={search}
+            unreadable={unreadable}
             semantic={semantic}
-            cloudAvailable={semanticEnabled}
+            cloudAvailable={cloudEmbeddingModel !== null}
             onEnableSemantic={(engine) => void enableSemantic(engine)}
-            onJump={setPage}
+            onPick={(chunk, query) => {
+              const passage = snippet(chunk.text, query);
+              const spanned = (extracted?.pages ?? [])
+                .filter(
+                  ({ page: at }) => at >= chunk.page && at <= chunk.endPage,
+                )
+                .map(({ page: at, blocks }) => ({
+                  page: at,
+                  text: blocks.map((block) => block.text).join(" "),
+                }));
+              const target = pageOfPassage(spanned, passage) ?? chunk.page;
+              setPage(target);
+              setFocus((last) => ({
+                id: (last?.id ?? 0) + 1,
+                page: target,
+                passage,
+                query,
+              }));
+            }}
           />
 
           <div ref={viewerRef} className="relative flex flex-1 flex-col">
@@ -242,6 +325,8 @@ function DocumentView({
               page={page}
               onPageChange={setPage}
               onExtracted={setExtracted}
+              onUnreadable={() => setUnreadable(true)}
+              focus={focus}
               className="min-h-[70vh] flex-1"
             />
 
@@ -250,19 +335,25 @@ function DocumentView({
                 containerRef={viewerRef}
                 chunks={chunks}
                 search={search}
-                onJump={setPage}
+                onJump={jump}
               />
             ) : null}
           </div>
         </div>
 
         <InsightPanel
-          extracted={extracted}
+          tableRows={tableRows}
+          saved={saved}
           chunks={chunks}
+          steps={steps}
+          title={source.name}
           search={search}
           aiEnabled={aiEnabled}
-          onJump={setPage}
-          className="lg:sticky lg:top-24 lg:w-96 lg:shrink-0"
+          onJump={jump}
+          chosen={tab}
+          onChoose={setTab}
+          unreadable={unreadable}
+          className="lg:w-[27rem] lg:shrink-0 lg:self-start"
         />
       </div>
     </>
@@ -306,82 +397,83 @@ function DropZone({
         else onError("That drop did not contain a file.");
       }}
       className={cn(
-        "group/drop relative isolate flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-xl p-10 text-center transition-colors duration-300",
-        dragging ? "bg-accent/50" : "bg-muted/30 hover:bg-muted/50",
+        "group/drop paper-card relative isolate grid min-h-[62vh] overflow-hidden transition-colors duration-300 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]",
+        dragging && "bg-hl-green/20",
       )}
     >
-      {/* Drawn as an SVG so the dashes can march round the edge while a file
-          is held over the drop zone. */}
-      <svg
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 size-full overflow-visible"
-      >
-        <rect
-          x="0.5"
-          y="0.5"
-          // rounded-xl is 22px; the stroke sits half a pixel inside it.
-          rx="21.5"
-          style={{ width: "calc(100% - 1px)", height: "calc(100% - 1px)" }}
-          fill="none"
-          strokeWidth={dragging ? 1.5 : 1}
-          strokeDasharray="6 6"
-          className={cn(
-            "transition-[stroke] duration-300",
-            dragging
-              ? "stroke-foreground/60 motion-safe:animate-[dash-march_600ms_linear_infinite]"
-              : "stroke-border group-hover/drop:stroke-foreground/30",
-          )}
-        />
-      </svg>
-
-      <span className="relative grid place-items-center">
-        <span
-          aria-hidden
-          className={cn(
-            "bg-highlight/60 absolute size-12 rounded-full transition-[scale,opacity] duration-500",
-            dragging
-              ? "scale-100 opacity-100 motion-safe:animate-ping"
-              : "scale-50 opacity-0",
-          )}
-        />
-        <span
-          className={cn(
-            "bg-card relative grid size-12 place-items-center rounded-full border shadow-sm transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-            dragging
-              ? "-translate-y-1.5 scale-110"
-              : "motion-safe:animate-[float-y_3.2s_ease-in-out_infinite]",
-          )}
-        >
-          <Upload className="text-muted-foreground size-5" />
+      <div className="flex flex-col justify-center gap-6 p-8 sm:p-12">
+        <span className="hero-pill inline-flex w-fit items-center gap-2 rounded-full py-1.5 pr-4 pl-3 text-sm">
+          <ShieldCheck aria-hidden className="hero-pill-icon size-4" />
+          Read on this device, never uploaded
         </span>
-      </span>
-      <div className="space-y-1">
-        <p className="font-serif text-xl tracking-tight">
-          {dragging ? "Let go to open it" : "Open your report"}
-        </p>
-        <p className="text-muted-foreground max-w-sm text-sm text-pretty">
-          Drop a PDF here, or choose one from your device
-        </p>
+        <div className="space-y-3">
+          <p className="text-[clamp(2rem,4vw,3rem)] leading-[1.02] tracking-[-0.04em] text-balance">
+            {dragging ? "Let go to open it" : "Open your report"}
+          </p>
+          <p className="text-muted-foreground max-w-sm leading-relaxed text-pretty">
+            Drop a PDF here, or choose one from your device
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            className="home-cta h-10 gap-1.5 rounded-[7px] pr-4 pl-3.5"
+            onClick={onBrowse}
+          >
+            <Upload className="group-hover/button:-translate-y-0.5" />
+            Choose a PDF
+          </Button>
+          <Button
+            variant="outline"
+            className="h-10 rounded-[7px] px-4"
+            onClick={onSample}
+          >
+            Try the example
+          </Button>
+        </div>
+
+        <dl className="border-foreground/10 grid max-w-md grid-cols-3 gap-4 border-t pt-5">
+          {FACTS.map(({ term, detail }) => (
+            <div key={term}>
+              <dt className="eyebrow">{term}</dt>
+              <dd className="mt-1 text-sm">{detail}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {error ? <OpenError message={error} /> : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button className="rounded-pill" onClick={onBrowse}>
-          Choose a PDF
-        </Button>
-        <Button variant="ghost" className="rounded-pill" onClick={onSample}>
-          Try the example
-        </Button>
+      <div
+        className={cn(
+          "hidden items-center justify-center transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] lg:flex",
+          dragging && "scale-110",
+        )}
+      >
+        {/* The mark keeps room around it for its ripple, so let that room spill
+            past the column and size it by the dots, not the box. */}
+        <div className="-m-[calc(var(--mark)*0.2)] [--mark:clamp(28rem,44vw,42rem)]">
+          <HalftoneMark className="size-(--mark)" />
+        </div>
       </div>
-
-      {error ? (
-        <p
-          key={error}
-          className="text-destructive text-sm motion-safe:animate-[shake-x_400ms_ease-in-out]"
-          role="alert"
-        >
-          {error}
-        </p>
-      ) : null}
     </div>
+  );
+}
+
+const FACTS = [
+  { term: "Opens", detail: "Lab, imaging, discharge" },
+  { term: "Format", detail: "PDF, scans too" },
+  { term: "Sent", detail: "Nothing" },
+] as const;
+
+function OpenError({ message }: { message: string }) {
+  return (
+    <p
+      key={message}
+      className="text-destructive text-sm motion-safe:animate-[shake-x_400ms_ease-in-out]"
+      role="alert"
+    >
+      {message}
+    </p>
   );
 }

@@ -1,4 +1,4 @@
-import type { Analyte, ReferenceRange } from "./types";
+import type { Analyte, Organ, ReferenceRange } from "./types";
 import { normalizeUnit } from "./values";
 
 /**
@@ -11,6 +11,7 @@ import { normalizeUnit } from "./values";
 const ANALYTES: readonly Analyte[] = [
   {
     key: "lactate",
+    organ: "blood",
     label: "Lactate",
     name: "Lactate",
     aliases: ["lactate", "lactic acid", "venous lactate"],
@@ -18,6 +19,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "alt",
+    organ: "liver",
     label: "ALT",
     name: "Alanine aminotransferase",
     aliases: [
@@ -31,6 +33,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "ast",
+    organ: "liver",
     label: "AST",
     name: "Aspartate aminotransferase",
     aliases: [
@@ -44,6 +47,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "alp",
+    organ: "liver",
     label: "ALP",
     name: "Alkaline phosphatase",
     aliases: ["alp", "alk phos", "alkaline phosphatase"],
@@ -51,6 +55,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "bilirubin",
+    organ: "liver",
     label: "Bilirubin",
     name: "Total bilirubin",
     aliases: [
@@ -67,6 +72,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "albumin",
+    organ: "liver",
     label: "Albumin",
     name: "Albumin",
     aliases: ["albumin"],
@@ -74,6 +80,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "total-protein",
+    organ: "liver",
     label: "Total protein",
     name: "Total protein",
     aliases: ["total protein", "protein total"],
@@ -81,6 +88,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "creatinine",
+    organ: "kidney",
     label: "Creatinine",
     name: "Creatinine",
     aliases: ["creatinine", "creat"],
@@ -91,6 +99,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "urea",
+    organ: "kidney",
     label: "Urea",
     name: "Urea",
     aliases: ["urea"],
@@ -98,6 +107,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "bun",
+    organ: "kidney",
     label: "BUN",
     name: "Blood urea nitrogen",
     aliases: ["bun", "blood urea nitrogen", "urea nitrogen"],
@@ -105,6 +115,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "egfr",
+    organ: "kidney",
     label: "eGFR",
     name: "Estimated glomerular filtration rate",
     aliases: ["egfr", "estimated gfr", "gfr estimated"],
@@ -112,6 +123,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "sodium",
+    organ: "kidney",
     label: "Sodium",
     name: "Sodium",
     aliases: ["sodium", "na"],
@@ -122,6 +134,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "potassium",
+    organ: "kidney",
     label: "Potassium",
     name: "Potassium",
     aliases: ["potassium", "k"],
@@ -132,6 +145,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "chloride",
+    organ: "kidney",
     label: "Chloride",
     name: "Chloride",
     aliases: ["chloride", "cl"],
@@ -142,6 +156,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "bicarbonate",
+    organ: "kidney",
     label: "Bicarbonate",
     name: "Bicarbonate",
     aliases: ["bicarbonate", "hco3", "co2", "total co2", "tco2"],
@@ -152,6 +167,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "calcium",
+    organ: "bone",
     label: "Calcium",
     name: "Calcium",
     aliases: ["calcium", "total calcium", "ca"],
@@ -162,6 +178,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "magnesium",
+    organ: "other",
     label: "Magnesium",
     name: "Magnesium",
     aliases: ["magnesium"],
@@ -172,6 +189,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "fasting-glucose",
+    organ: "pancreas",
     label: "Fasting glucose",
     name: "Fasting glucose",
     aliases: [
@@ -189,6 +207,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "hba1c",
+    organ: "pancreas",
     label: "HbA1c",
     name: "Hemoglobin A1c",
     aliases: [
@@ -203,6 +222,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "hemoglobin",
+    organ: "blood",
     label: "Hemoglobin",
     name: "Hemoglobin",
     aliases: ["hemoglobin", "haemoglobin", "hgb", "hb"],
@@ -213,6 +233,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "hematocrit",
+    organ: "blood",
     label: "Hematocrit",
     name: "Hematocrit",
     aliases: ["hematocrit", "haematocrit", "hct"],
@@ -220,6 +241,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "wbc",
+    organ: "blood",
     label: "White blood cells",
     name: "White blood cell count",
     aliases: [
@@ -234,6 +256,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "platelets",
+    organ: "blood",
     label: "Platelets",
     name: "Platelet count",
     aliases: ["platelets", "platelet", "platelet count", "plt"],
@@ -241,6 +264,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "mcv",
+    organ: "blood",
     label: "MCV",
     name: "Mean corpuscular volume",
     aliases: ["mcv", "mean corpuscular volume", "mean cell volume"],
@@ -248,6 +272,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "tsh",
+    organ: "thyroid",
     label: "TSH",
     name: "Thyroid stimulating hormone",
     aliases: ["tsh", "thyroid stimulating hormone", "thyrotropin"],
@@ -255,6 +280,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "inr",
+    organ: "blood",
     label: "INR",
     name: "International normalized ratio",
     aliases: ["inr", "pt inr", "international normalized ratio"],
@@ -262,6 +288,7 @@ const ANALYTES: readonly Analyte[] = [
   },
   {
     key: "crp",
+    organ: "other",
     label: "CRP",
     name: "C-reactive protein",
     aliases: ["crp", "c reactive protein"],
@@ -328,4 +355,9 @@ export function typicalRange(
 ): ReferenceRange | null {
   if (!analyte) return null;
   return analyte.ranges[unit === null ? "" : normalizeUnit(unit)] ?? null;
+}
+
+/** The organ a test is read for, or null for a test we don't know. */
+export function organOf(name: string): Organ | null {
+  return findAnalyte(name)?.organ ?? null;
 }
