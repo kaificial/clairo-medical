@@ -63,7 +63,7 @@ jobs:
           pnpm dlx @lhci/cli@0.15.1 autorun \
             --collect.url="$E2E_BASE_URL/" \
             --collect.url="$E2E_BASE_URL/viewer" \
-            --collect.settings.extraHeaders="{\"x-vercel-protection-bypass\":\"$VERCEL_AUTOMATION_BYPASS_SECRET\"}"
+            --collect.settings.extraHeaders="{\"x-vercel-protection-bypass\":\"$VERCEL_AUTOMATION_BYPASS_SECRET\",\"x-vercel-set-bypass-cookie\":\"true\"}"
 
       - name: Upload report
         if: failure()
