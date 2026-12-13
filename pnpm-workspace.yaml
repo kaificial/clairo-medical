@@ -11,6 +11,9 @@ overrides:
   # Zod before 4.6.6 can run out of memory on oversized input
   # (GHSA-mrhx-c7xc-m3w5). @vercel/cli-config pins an older 4.x exactly.
   "zod@>=4 <4.6.6": ^4.6.6
+  # cross-spawn before 7.1.1 allows command injection on Windows
+  # (GHSA-w3gc-668g-rf8f). Vercel's OIDC packages pull it in through execa.
+  "cross-spawn@>=7 <7.1.1": ^7.1.1
 
 allowBuilds:
   esbuild: false
