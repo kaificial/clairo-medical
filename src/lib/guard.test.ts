@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
@@ -6,14 +6,17 @@ import {
   createGuard,
   createRateLimiter,
   DAILY_LIMIT,
+  DAILY_LIMIT_USER,
+  isSameOrigin,
   readJson,
   ROUTE_LIMITS,
+  withFallback,
 } from "./guard";
 
 function request(ip: string, body?: string, headers: HeadersInit = {}) {
   return new Request("http://localhost/api/chat", {
     method: "POST",
-    headers: { "x-forwarded-for": `${ip}, 10.0.0.1`, ...headers },
+    headers: { "x-real-ip": ip, ...headers },
     body,
   });
 }
@@ -47,11 +50,15 @@ describe("createRateLimiter", () => {
 });
 
 describe("clientAddress", () => {
-  it("prefers the platform's real ip, then the first forwarded hop", () => {
-    expect(clientAddress(request("1.1.1.1"))).toBe("1.1.1.1");
-    expect(
-      clientAddress(request("1.1.1.1", undefined, { "x-real-ip": "2.2.2.2" })),
-    ).toBe("2.2.2.2");
+  it("uses the address the platform set", () => {
+    expect(clientAddress(request("2.2.2.2"))).toBe("2.2.2.2");
+  });
+
+  it("never trusts a forwarded-for header the caller wrote", () => {
+    const spoofed = new Request("http://localhost/api/chat", {
+      headers: { "x-forwarded-for": "1.1.1.1, 10.0.0.1" },
+    });
+    expect(clientAddress(spoofed)).toBe("unknown");
     expect(clientAddress(new Request("http://localhost"))).toBe("unknown");
   });
 });
@@ -61,21 +68,21 @@ describe("createGuard", () => {
     const limit = createGuard(createRateLimiter({ now: () => 0 }), () => 0);
 
     for (let i = 0; i < ROUTE_LIMITS.labs.limit; i += 1) {
-      expect(limit(request("3.3.3.3"), "labs")).toBeNull();
+      expect(await limit(request("3.3.3.3"), "labs")).toBeNull();
     }
 
-    const refused = limit(request("3.3.3.3"), "labs");
+    const refused = await limit(request("3.3.3.3"), "labs");
     expect(refused?.status).toBe(429);
     expect(refused?.headers.get("retry-after")).toBe("60");
     expect(await refused?.json()).toEqual({
       error: "Too many requests. Try again in 60 seconds.",
     });
 
-    expect(limit(request("4.4.4.4"), "labs")).toBeNull();
-    expect(limit(request("3.3.3.3"), "chat")).toBeNull();
+    expect(await limit(request("4.4.4.4"), "labs")).toBeNull();
+    expect(await limit(request("3.3.3.3"), "chat")).toBeNull();
   });
 
-  it("shares one daily budget across routes", () => {
+  it("shares one daily budget across routes", async () => {
     let time = 0;
     const limit = createGuard(
       createRateLimiter({ now: () => time }),
@@ -84,11 +91,73 @@ describe("createGuard", () => {
 
     for (let i = 0; i < DAILY_LIMIT.limit; i += 1) {
       time = i * 60_000;
-      expect(limit(request("5.5.5.5"), "define")).toBeNull();
+      expect(await limit(request("5.5.5.5"), "define")).toBeNull();
     }
 
     time += 60_000;
-    expect(limit(request("5.5.5.5"), "chat")?.status).toBe(429);
+    expect((await limit(request("5.5.5.5"), "chat"))?.status).toBe(429);
+  });
+
+  it("counts a signed-in reader by account, with a larger daily budget", async () => {
+    let time = 0;
+    const limit = createGuard(
+      createRateLimiter({ now: () => time }),
+      () => time,
+    );
+
+    for (let i = 0; i < DAILY_LIMIT.limit; i += 1) {
+      time = i * 60_000;
+      // A different address each time: the account is what is counted.
+      expect(await limit(request(`9.9.${i}.1`), "define", "u1")).toBeNull();
+    }
+    time += 60_000;
+    expect(await limit(request("9.9.9.9"), "chat", "u1")).toBeNull();
+
+    for (let i = DAILY_LIMIT.limit + 1; i < DAILY_LIMIT_USER.limit; i += 1) {
+      time = i * 60_000;
+      await limit(request("9.9.9.9"), "define", "u1");
+    }
+    time += 60_000;
+    expect((await limit(request("9.9.9.9"), "chat", "u1"))?.status).toBe(429);
+    expect(await limit(request("9.9.9.9"), "chat")).toBeNull();
+  });
+});
+
+describe("withFallback", () => {
+  const rule = { limit: 1, windowMs: 1000 };
+
+  it("uses the primary limiter while it answers", async () => {
+    const backup = vi.fn(createRateLimiter({ now: () => 0 }));
+    const limiter = withFallback(
+      async () => ({ allowed: false, limit: 1, remaining: 0, resetAt: 5 }),
+      backup,
+    );
+
+    expect((await limiter("a", rule)).allowed).toBe(false);
+    expect(backup).not.toHaveBeenCalled();
+  });
+
+  it("counts in memory when the primary throws", async () => {
+    const onFallback = vi.fn();
+    const limiter = withFallback(
+      () => Promise.reject(new Error("redis is down")),
+      createRateLimiter({ now: () => 0 }),
+      { onFallback },
+    );
+
+    expect((await limiter("a", rule)).allowed).toBe(true);
+    expect((await limiter("a", rule)).allowed).toBe(false);
+    expect(onFallback).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts in memory when the primary is too slow", async () => {
+    const limiter = withFallback(
+      () => new Promise(() => {}),
+      createRateLimiter({ now: () => 0 }),
+      { timeoutMs: 10 },
+    );
+
+    expect((await limiter("a", rule)).allowed).toBe(true);
   });
 });
 
@@ -138,5 +207,42 @@ describe("readJson", () => {
 
     expect(result.ok ? 200 : result.response.status).toBe(413);
     expect(pulled).toBeLessThan(10);
+  });
+});
+
+describe("isSameOrigin", () => {
+  function from(origin: string | null) {
+    return new Request("https://clairo.example/api/reports", {
+      method: "DELETE",
+      headers: {
+        host: "clairo.example",
+        ...(origin !== null && { origin }),
+      },
+    });
+  }
+
+  it("accepts this site and refuses anything else", () => {
+    expect(isSameOrigin(from("https://clairo.example"))).toBe(true);
+    expect(isSameOrigin(from("https://evil.example"))).toBe(false);
+    expect(isSameOrigin(from("https://clairo.example.evil.example"))).toBe(
+      false,
+    );
+    expect(isSameOrigin(from(null))).toBe(false);
+    expect(isSameOrigin(from("not a url"))).toBe(false);
+  });
+});
+
+describe("account routes", () => {
+  it("have their own limit and leave the AI budget alone", async () => {
+    const limit = createGuard(createRateLimiter({ now: () => 0 }), () => 0);
+
+    for (let i = 0; i < ROUTE_LIMITS.library.limit; i += 1) {
+      expect(await limit(request("6.6.6.6"), "library", "u2")).toBeNull();
+    }
+    expect((await limit(request("6.6.6.6"), "library", "u2"))?.status).toBe(
+      429,
+    );
+    // None of that counted towards the daily AI budget.
+    expect(await limit(request("6.6.6.6"), "chat", "u2")).toBeNull();
   });
 });
