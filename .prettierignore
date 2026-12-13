@@ -8,7 +8,14 @@ pnpm-lock.yaml
 
 # generated
 evals/results.md
+evals/results-cloud.md
+evals/results-actions.md
+evals/answers.md
 evals/.cache/
 playwright-report/
 test-results/
 .terraform/
+
+# written by drizzle-kit
+drizzle/meta/
+

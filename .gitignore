@@ -37,3 +37,19 @@ crash.log
 .vercel
 *.log
 *.webp
+
+# a local database from DATABASE_URL=pglite:./.data/...
+/.data/
+/lighthouse-results/
+/.lighthouseci/
+.neon
+
+# AI coding assistant tools and their local data, not part of the app
+/.claude/
+/.marrow/
+/skills-lock.json
+
+# working notes from code audits, kept locally
+/AUDIT_BREAKDOWN.md
+/AUDIT_PLAN.md
+/CLEANUP_PLAN.md
