@@ -5,12 +5,12 @@ import { groundModelRows, type GroundedRows } from "@/lib/labs";
 import type { Chunk } from "@/lib/pdf";
 
 import { buildLabPrompt } from "./prompt";
+import { TASKS } from "./tasks";
 
-/**
- * Someone is watching a spinner while this runs. Gemini can be slow when it's
- * busy, but after 90 seconds it's better to say so and let them retry.
- */
-const TIMEOUT_MS = 90_000;
+export interface TokenUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+}
 
 /**
  * Everything comes back as text exactly as printed, even the numbers. Parsing
@@ -48,23 +48,32 @@ export async function extractLabRows({
   model,
   passages,
   signal,
+  onUsage,
 }: {
   model: LanguageModel;
   passages: readonly Chunk[];
   signal?: AbortSignal;
+  /** Told how many tokens the call used, so it counts against budgets. */
+  onUsage?: (usage: TokenUsage) => void;
 }): Promise<GroundedRows> {
   if (passages.length === 0) return { rows: [], discarded: 0 };
 
   const { instructions, messages } = buildLabPrompt(passages);
-  const { output } = await generateText({
+  const { output, usage } = await generateText({
     model,
     instructions,
     messages,
     output: Output.object({ schema: labExtractionSchema }),
     maxRetries: 1,
-    timeout: { totalMs: TIMEOUT_MS },
+    // Past this a backup model gets its turn, see TASKS.
+    timeout: { totalMs: TASKS.labs.totalMs },
+    reasoning: TASKS.labs.reasoning,
     abortSignal: signal,
   });
 
+  onUsage?.({
+    inputTokens: usage.inputTokens ?? null,
+    outputTokens: usage.outputTokens ?? null,
+  });
   return groundModelRows(output.results, passages);
 }

@@ -16,7 +16,12 @@ describe("parseEnv", () => {
   it("applies the default models", () => {
     const env = parseEnv({});
 
-    expect(env.AI_CHAT_MODEL).toBe("google/gemini-3.7-flash");
+    expect(env.AI_CHAT_MODEL).toBe(
+      "google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite",
+    );
+    expect(env.AI_EXTRACT_MODEL).toBe(
+      "google/gemini-3.7-flash,google/gemini-3.5-flash-lite",
+    );
     expect(env.AI_EMBEDDING_MODEL).toBe("google/gemini-embedding-001");
     expect(env.GOOGLE_GENERATIVE_AI_API_KEY).toBeUndefined();
   });
@@ -27,7 +32,9 @@ describe("parseEnv", () => {
       GOOGLE_GENERATIVE_AI_API_KEY: "   ",
     });
 
-    expect(env.AI_CHAT_MODEL).toBe("google/gemini-3.7-flash");
+    expect(env.AI_CHAT_MODEL).toBe(
+      "google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite",
+    );
     expect(env.GOOGLE_GENERATIVE_AI_API_KEY).toBeUndefined();
   });
 

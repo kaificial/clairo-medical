@@ -6,6 +6,7 @@ import {
   askQuestion,
   embedViaApi,
   failureMessage,
+  rateAnswer,
 } from "./client";
 import { encodeEvent } from "./transport";
 
@@ -89,14 +90,17 @@ describe("embedViaApi", () => {
     const fetch = respond(JSON.stringify({ embeddings: [[1, 0]] }));
     const controller = new AbortController();
 
-    expect(await embedViaApi(["creatinine"], controller.signal)).toEqual([
-      [1, 0],
-    ]);
+    expect(
+      await embedViaApi(["creatinine"], {
+        task: "query",
+        signal: controller.signal,
+      }),
+    ).toEqual([[1, 0]]);
     expect(fetch).toHaveBeenCalledWith(
       "/api/embed",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ values: ["creatinine"] }),
+        body: JSON.stringify({ values: ["creatinine"], task: "query" }),
         signal: controller.signal,
       }),
     );
@@ -117,5 +121,45 @@ describe("failureMessage", () => {
     expect(failureMessage(new TypeError("fetch failed"), "Failed.")).toBe(
       "Failed.",
     );
+  });
+});
+
+describe("rateAnswer", () => {
+  const rating = { answerId: "a1", rating: "up" as const, retryAfterMs: 0 };
+
+  it("retries once when the answer's record hasn't been written yet", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "No answer with that id." }), {
+          status: 404,
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(rateAnswer(rating)).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after that one retry", async () => {
+    const fetch = respond(
+      JSON.stringify({ error: "No answer with that id." }),
+      {
+        status: 404,
+      },
+    );
+
+    await expect(rateAnswer(rating)).rejects.toThrow("No answer with that id.");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry other failures", async () => {
+    const fetch = respond(JSON.stringify({ error: "Too many requests." }), {
+      status: 429,
+    });
+
+    await expect(rateAnswer(rating)).rejects.toThrow("Too many requests.");
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

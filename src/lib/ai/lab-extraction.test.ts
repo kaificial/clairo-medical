@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Chunk } from "@/lib/pdf";
 
@@ -74,7 +74,16 @@ describe("extractLabRows", () => {
         page: 2,
       }),
     ]);
-    expect(JSON.stringify(calls[0])).toContain("p.2");
+    expect(JSON.stringify(calls[0])).toContain("page 2");
+  });
+
+  it("reports the tokens it used, so they count against the budget", async () => {
+    const { model } = modelReturning([]);
+    const onUsage = vi.fn();
+
+    await extractLabRows({ model, passages, onUsage });
+
+    expect(onUsage).toHaveBeenCalledWith({ inputTokens: 10, outputTokens: 20 });
   });
 
   it("does not call the model with nothing to read", async () => {

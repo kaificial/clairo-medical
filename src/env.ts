@@ -20,28 +20,92 @@ export const modelChainSchema = z
     'Expected one or more "provider/model" ids separated by commas, such as "google/gemini-3.7-flash,bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0". This is not where an API key goes.',
   );
 
-const schema = z.object({
-  GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
-  AI_CHAT_MODEL: modelChainSchema.default("google/gemini-3.7-flash"),
-  AI_EMBEDDING_MODEL: modelIdSchema.default("google/gemini-embedding-001"),
-  // On Vercel: the AWS role the site borrows through Vercel's signed login.
-  AWS_ROLE_ARN: z
-    .string()
-    .regex(
-      /^arn:aws[\w-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/,
-      "Expected an IAM role ARN, such as arn:aws:iam::123456789012:role/clairo-app-web.",
-    )
-    .optional(),
-  // On a laptop: the AWS CLI profile you signed in with, such as "clairo".
-  AWS_PROFILE: z.string().min(1).optional(),
-  BEDROCK_REGION: z
-    .string()
-    .regex(
-      /^[a-z]{2}(-[a-z]+)+-\d$/,
-      "Expected an AWS region such as us-east-1.",
-    )
-    .default("us-east-1"),
-});
+const schema = z
+  .object({
+    GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
+    // What a reader waits on: chat, explain and simplify. The Lite models
+    // start answering in about a second; the full Flash models often sit in
+    // a queue for most of a minute on the free tier.
+    AI_CHAT_MODEL: modelChainSchema.default(
+      "google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite",
+    ),
+    // Reading lab results and next steps out of a report, where getting
+    // every value right matters more than speed.
+    AI_EXTRACT_MODEL: modelChainSchema.default(
+      "google/gemini-3.7-flash,google/gemini-3.5-flash-lite",
+    ),
+    AI_EMBEDDING_MODEL: modelIdSchema.default("google/gemini-embedding-001"),
+    // On Vercel: the AWS role the site borrows through Vercel's signed login.
+    AWS_ROLE_ARN: z
+      .string()
+      .regex(
+        /^arn:aws[\w-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/,
+        "Expected an IAM role ARN, such as arn:aws:iam::123456789012:role/clairo-app-web.",
+      )
+      .optional(),
+    // On a laptop: the AWS CLI profile you signed in with, such as "clairo".
+    AWS_PROFILE: z.string().min(1).optional(),
+    BEDROCK_REGION: z
+      .string()
+      .regex(
+        /^[a-z]{2}(-[a-z]+)+-\d$/,
+        "Expected an AWS region such as us-east-1.",
+      )
+      .default("us-east-1"),
+
+    // Redis, for rate limits shared by every server instance and a small answer
+    // cache. Vercel's Upstash integration may name these KV_REST_API_*.
+    UPSTASH_REDIS_REST_URL: z.url().optional(),
+    UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
+    KV_REST_API_URL: z.url().optional(),
+    KV_REST_API_TOKEN: z.string().min(1).optional(),
+
+    // Postgres, for accounts and saved reports. A postgres:// URL (Neon in
+    // production), or pglite:memory / pglite:./some/folder for a database that
+    // runs inside the server process on a laptop or in tests.
+    DATABASE_URL: z
+      .string()
+      .regex(
+        /^(postgres(ql)?:\/\/|pglite:)/,
+        "Expected a postgres:// URL, or pglite:memory or pglite:<folder> for a local database.",
+      )
+      .optional(),
+
+    // Accounts. Sign-in needs a secret plus at least one way to sign in.
+    BETTER_AUTH_SECRET: z
+      .string()
+      .min(
+        32,
+        "Expected at least 32 characters. Try `openssl rand -base64 32`.",
+      )
+      .optional(),
+    BETTER_AUTH_URL: z.url().optional(),
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    GITHUB_CLIENT_ID: z.string().min(1).optional(),
+    GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+    // Email and password sign-in, for local development and the end to end
+    // tests only. Refused on a production deployment.
+    AUTH_EMAIL_PASSWORD: z.stringbool().optional(),
+
+    // Who may open /admin: a comma separated list of email addresses.
+    ADMIN_EMAILS: z.string().optional(),
+    // Vercel sends this with each cron call so nobody else can trigger one.
+    CRON_SECRET: z.string().min(16).optional(),
+    // Error reports. Without it, errors only go to the server logs.
+    NEXT_PUBLIC_SENTRY_DSN: z.url().optional(),
+    VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
+  })
+  .superRefine((values, context) => {
+    if (values.AUTH_EMAIL_PASSWORD && values.VERCEL_ENV === "production") {
+      context.addIssue({
+        code: "custom",
+        path: ["AUTH_EMAIL_PASSWORD"],
+        message:
+          "Email and password sign-in is for development and tests. Turn it off in production.",
+      });
+    }
+  });
 
 type Env = z.infer<typeof schema>;
 
@@ -135,6 +199,71 @@ export function usableModels(
     .split(",")
     .map((id) => id.trim())
     .flatMap((id) => usableModel(id, configured) ?? []);
+}
+
+/** Redis credentials under either naming scheme, or null when unset. */
+export function redisCredentials(
+  env: Pick<
+    Env,
+    | "UPSTASH_REDIS_REST_URL"
+    | "UPSTASH_REDIS_REST_TOKEN"
+    | "KV_REST_API_URL"
+    | "KV_REST_API_TOKEN"
+  >,
+): { url: string; token: string } | null {
+  const url = env.UPSTASH_REDIS_REST_URL ?? env.KV_REST_API_URL;
+  const token = env.UPSTASH_REDIS_REST_TOKEN ?? env.KV_REST_API_TOKEN;
+  return url && token ? { url, token } : null;
+}
+
+export interface SignInMethods {
+  google: boolean;
+  github: boolean;
+  emailPassword: boolean;
+}
+
+/** The ways a reader can sign in, given which credentials are set. */
+export function signInMethods(
+  env: Pick<
+    Env,
+    | "GOOGLE_CLIENT_ID"
+    | "GOOGLE_CLIENT_SECRET"
+    | "GITHUB_CLIENT_ID"
+    | "GITHUB_CLIENT_SECRET"
+    | "AUTH_EMAIL_PASSWORD"
+  >,
+): SignInMethods {
+  return {
+    google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+    emailPassword: env.AUTH_EMAIL_PASSWORD === true,
+  };
+}
+
+/**
+ * Accounts need a database, a secret to sign sessions with, and at least one
+ * way to sign in. Without all three the site stays exactly as it was: no
+ * sign-in button, nothing saved.
+ */
+export function accountsConfigured(
+  env: Pick<Env, "DATABASE_URL" | "BETTER_AUTH_SECRET"> &
+    Parameters<typeof signInMethods>[0],
+): boolean {
+  const methods = signInMethods(env);
+  return Boolean(
+    env.DATABASE_URL &&
+    env.BETTER_AUTH_SECRET &&
+    (methods.google || methods.github || methods.emailPassword),
+  );
+}
+
+export function adminEmails(env: Pick<Env, "ADMIN_EMAILS">): Set<string> {
+  return new Set(
+    (env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
 }
 
 export const env = parseEnv(process.env);
