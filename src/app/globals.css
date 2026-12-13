@@ -1,82 +1,86 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "../components/ui/button.css";
-@import "../components/cta.css";
-@import "../components/iso/iso.css";
-@import "../components/figures/scene/scene.css";
+@import "../components/home/home.css";
+@import "../components/viewer/viewer.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/* The brand in a few rules. The page is a desk and everything on it is paper.
+   Black is the document. Blue pen is Clairo talking. Light green is the
+   highlighter, for text you select and the passage a search finds, and a
+   deeper green means in range. Orange is out of range. */
 :root {
-  --background: oklch(0.962 0.024 92);
-  --foreground: oklch(0.33 0.016 90);
-  --card: oklch(0.98 0.018 92);
-  --card-foreground: oklch(0.33 0.016 90);
-  --popover: oklch(0.985 0.014 92);
-  --popover-foreground: oklch(0.33 0.016 90);
+  --desk: #e3e6e0;
+  --paper: #fdfdfb;
+  --toner: #141414;
+  --pen: #1f3fbf;
+  --hl-green: #a6e6b0;
 
-  --primary: oklch(0.915 0.17 110);
-  --primary-foreground: oklch(0.33 0.016 90);
+  --background: var(--desk);
+  --foreground: var(--toner);
+  --card: var(--paper);
+  --card-foreground: var(--toner);
+  --popover: var(--paper);
+  --popover-foreground: var(--toner);
 
-  --highlight: oklch(0.945 0.11 104);
-  --highlight-foreground: oklch(0.3 0.018 90);
+  --primary: var(--toner);
+  --primary-foreground: var(--paper);
 
-  --secondary: oklch(0.91 0.028 92);
-  --secondary-foreground: oklch(0.36 0.016 90);
-  --muted: oklch(0.935 0.026 92);
-  --muted-foreground: oklch(0.52 0.026 90);
-  --accent: oklch(0.935 0.026 92);
-  --accent-foreground: oklch(0.33 0.016 90);
+  --highlight: var(--hl-green);
+  --highlight-foreground: var(--toner);
 
-  --success: oklch(0.585 0.115 128);
-  --success-foreground: oklch(0.98 0.01 95);
-  --destructive: oklch(0.53 0.16 34);
-  /* Out of range results use amber rather than red. Most flags on a report
+  --secondary: #d6dad3;
+  --secondary-foreground: var(--toner);
+  --muted: #eceee9;
+  --muted-foreground: #565b55;
+  --accent: #eceee9;
+  --accent-foreground: var(--toner);
+
+  --success: #256b3c;
+  --success-foreground: var(--paper);
+  --destructive: #b3261e;
+  /* Out of range results use orange rather than red. Most flags on a report
      are mild, and red reads like an emergency. */
-  --caution: oklch(0.56 0.13 62);
+  --caution: #94500a;
 
-  --border: oklch(0.892 0.028 92);
-  --input: oklch(0.892 0.028 92);
-  --ring: oklch(0.55 0.03 92);
+  --border: #c6cbc3;
+  --input: #b4bab1;
+  --ring: var(--pen);
 
-  --hero-lines: oklch(0.67 0.05 95);
-  --spotlight: color-mix(in oklab, var(--highlight) 45%, transparent);
+  --sheet-shadow:
+    0 0 0 1px rgb(20 20 20 / 0.05), 0 1px 2px rgb(20 20 20 / 0.08),
+    0 14px 28px -14px rgb(20 20 20 / 0.22);
 
-  --radius: 1rem;
+  --radius: 2px;
 }
 
+/* Lamp off. The desk goes dark, the paper dims, and the highlighters turn
+   into see-through washes so light text still reads on top of them. */
 .dark {
-  --background: oklch(0.17 0.01 85);
-  --foreground: oklch(0.925 0.012 92);
-  --card: oklch(0.215 0.012 85);
-  --card-foreground: oklch(0.925 0.012 92);
-  --popover: oklch(0.215 0.012 85);
-  --popover-foreground: oklch(0.925 0.012 92);
+  --desk: #141618;
+  --paper: #23262a;
+  --toner: #e9eae6;
+  --pen: #a3b6ff;
+  --hl-green: rgb(166 230 176 / 0.28);
 
-  --primary: oklch(0.9 0.16 110);
-  --primary-foreground: oklch(0.2 0.015 90);
+  --primary-foreground: #141414;
 
-  --highlight: oklch(0.9 0.13 104);
-  --highlight-foreground: oklch(0.24 0.02 90);
+  --secondary: #30343a;
+  --muted: #2b2e33;
+  --muted-foreground: #a6aba4;
+  --accent: #2b2e33;
 
-  --secondary: oklch(0.28 0.014 85);
-  --secondary-foreground: oklch(0.925 0.012 92);
-  --muted: oklch(0.25 0.012 85);
-  --muted-foreground: oklch(0.7 0.022 90);
-  --accent: oklch(0.28 0.014 85);
-  --accent-foreground: oklch(0.925 0.012 92);
+  --success: #86d79a;
+  --success-foreground: #141414;
+  --destructive: #ff8f85;
+  --caution: #ffb95c;
 
-  --success: oklch(0.72 0.12 128);
-  --success-foreground: oklch(0.18 0.01 85);
-  --destructive: oklch(0.62 0.17 34);
-  --caution: oklch(0.78 0.13 72);
+  --border: #3a3e44;
+  --input: #474c53;
 
-  --border: oklch(0.3 0.014 85);
-  --input: oklch(0.32 0.014 85);
-  --ring: oklch(0.62 0.02 90);
-
-  --hero-lines: oklch(0.53 0.026 88);
-  --spotlight: color-mix(in oklab, var(--highlight) 10%, transparent);
+  --sheet-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06), 0 14px 28px -14px rgb(0 0 0 / 0.7);
 }
 
 @theme inline {
@@ -103,34 +107,56 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-hero-lines: var(--hero-lines);
+  --color-desk: var(--desk);
+  --color-paper: var(--paper);
+  --color-toner: var(--toner);
+  --color-pen: var(--pen);
+  --color-hl-green: var(--hl-green);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plain), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-typed), ui-monospace, monospace;
+  /* Headings used to be a serif. They now share the plain face, and this
+     name stays so older class names keep working. */
+  --font-serif: var(--font-plain), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-newsreader), Georgia, serif;
 
-  --radius-sm: calc(var(--radius) - 8px);
-  --radius-md: calc(var(--radius) - 4px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
-  --radius-pill: 9999px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+  --radius-pill: 2px;
+
+  --shadow-sheet: var(--sheet-shadow);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring/70;
   }
 
   html {
     @apply font-sans;
+    /* The header stays stuck to the top, so anything scrolled into view (a
+       focused link, a jump target) stops just below it rather than under it. */
+    scroll-padding-top: 4.5rem;
+  }
+
+  /* While the first visit tips float at the bottom of a phone screen, keep
+     focused items clear of them too. */
+  @media (width < 40rem) {
+    html.tips-open {
+      scroll-padding-bottom: 18rem;
+    }
   }
 
   body {
     @apply bg-background text-foreground;
   }
 
-  /* Selecting text uses the same marker yellow as the highlight in the hero,
-     so picking out a term in a report feels like the same gesture. */
+  /* Selecting text uses the same light green as a search result, so
+     picking out a term in a report feels like the same gesture. */
   ::selection {
     background-color: var(--highlight);
     color: var(--highlight-foreground);
@@ -140,34 +166,6 @@
 .textLayer span::selection {
   background-color: color-mix(in srgb, var(--highlight), transparent 30%);
   color: transparent;
-}
-
-@keyframes hero-bloom-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* The marker swipe: a highlight drawn across words from left to right, the
-   same gesture as highlighting a term in a report. */
-.marker {
-  background-image: linear-gradient(var(--highlight), var(--highlight));
-  background-repeat: no-repeat;
-  background-position: 0 0;
-  background-size: 100% 100%;
-  color: var(--highlight-foreground);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .marker-swipe {
-    animation: marker-swipe 900ms cubic-bezier(0.65, 0, 0.35, 1) 450ms both;
-  }
-}
-
-@keyframes marker-swipe {
-  from {
-    background-size: 0% 100%;
-  }
 }
 
 /* Dashes that march around the drop zone while a file hovers over it. */
@@ -227,6 +225,38 @@
 @keyframes logo-breathe {
   50% {
     opacity: 0.4;
+  }
+}
+
+/* Each petal of the mark can move on its own. --dx and --dy point it away
+   from the centre. */
+.logo-petal {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .logo-hover .logo-petal {
+    transition: translate 700ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @media (hover: hover) {
+    .group:hover .logo-hover .logo-petal {
+      translate: calc(var(--dx) * 1.3px) calc(var(--dy) * 1.3px);
+    }
+  }
+
+  /* On first paint the petals fly out from the centre and settle. */
+  .logo-enter .logo-petal {
+    animation: logo-assemble 700ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+    animation-delay: calc(120ms + var(--i) * 70ms);
+  }
+}
+
+@keyframes logo-assemble {
+  from {
+    translate: calc(var(--dx) * -4.7px) calc(var(--dy) * -4.7px);
+    scale: 0.2;
   }
 }
 
@@ -377,5 +407,12 @@ html.theme-reveal::view-transition-new(root) {
   ::view-transition-group(*) {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
+  }
+}
+
+/* While the visit brief is open, it is the only thing that prints. */
+@media print {
+  body:has(> .visit-brief) > :not(.visit-brief) {
+    display: none !important;
   }
 }

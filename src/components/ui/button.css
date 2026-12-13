@@ -1,15 +1,15 @@
-/* Buttons borrow Clairo's own gestures. Each variant draws a layer behind
-   its label (the button is isolated, so z-index -1 sits above its own
-   background and below the text). */
+/* On hover a button lifts a hair and any arrow inside slips out to the right
+   and comes back in from the left. */
 [data-slot="button"] {
-  --ink: var(--foreground);
   position: relative;
   isolation: isolate;
   overflow: hidden;
-}
-
-.dark [data-slot="button"] {
-  --ink: var(--primary-foreground);
+  transition:
+    color 300ms ease,
+    background-color 300ms ease,
+    border-color 300ms ease,
+    box-shadow 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-slot="button"]::before {
@@ -17,109 +17,221 @@
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  transition:
-    transform 480ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 300ms ease;
 }
 
-/* Primary: dark ink floods in from the left like a marker stroke, with a
-   slanted leading edge, and the label turns yellow on top of it. */
-[data-variant="default"]::before {
-  inset: 0 -12px 0 0;
-  background: var(--ink);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
-  transform: translateX(-101%);
-}
-
-[data-variant="default"] {
-  transition-property: color, background-color, box-shadow, transform;
-}
-
-@media (hover: hover) {
-  [data-variant="default"]:hover {
-    color: var(--primary);
-  }
-
-  [data-variant="default"]:hover::before {
-    transform: translateX(0);
-  }
-
-  /* On a dark page the ink would melt into the background, so the button
-     keeps a thin yellow rim. */
-  .dark [data-variant="default"]:hover {
-    box-shadow: inset 0 0 0 1.5px var(--primary);
-  }
-}
-
-/* Secondary and ghost text buttons: a highlighter swipes behind the words,
-   the same gesture as picking out a term in a report. */
-[data-variant="secondary"]::before,
-[data-variant="ghost"]:not([data-size^="icon"])::before {
-  inset: 22% 10px;
-  border-radius: 0.2em;
-  background: color-mix(in oklab, var(--highlight) 75%, transparent);
-  transform: scaleX(0);
-  transform-origin: left;
-}
-
-@media (hover: hover) {
-  [data-variant="secondary"]:hover::before,
-  [data-variant="ghost"]:not([data-size^="icon"]):hover::before {
-    transform: scaleX(1);
-  }
-
-  [data-variant="secondary"]:hover,
-  [data-variant="ghost"]:not([data-size^="icon"]):hover {
-    color: var(--highlight-foreground);
-  }
-}
-
-/* Outline: a marker underline draws in under the label. */
 [data-variant="outline"]::before {
-  left: 12px;
-  right: 12px;
-  bottom: 22%;
-  height: 0.38em;
-  border-radius: 9999px;
-  background: color-mix(in oklab, var(--highlight) 85%, transparent);
-  transform: scaleX(0);
-  transform-origin: left;
+  inset: 0;
+  background: var(--foreground);
+  opacity: 0.05;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@media (hover: hover) {
-  [data-variant="outline"]:hover::before {
-    transform: scaleX(1);
-  }
-}
-
-/* Icon buttons: the four petal Clairo mark blooms and turns in behind the
-   icon. */
 [data-size^="icon"][data-variant="ghost"]::before {
   inset: 2px;
+  border-radius: 2px;
   background: var(--secondary);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='7.3' r='5.4'/%3E%3Ccircle cx='16.7' cy='12' r='5.4'/%3E%3Ccircle cx='12' cy='16.7' r='5.4'/%3E%3Ccircle cx='7.3' cy='12' r='5.4'/%3E%3C/svg%3E")
-    center / contain no-repeat;
   opacity: 0;
-  transform: scale(0.3) rotate(-90deg);
+  transform: scale(0.7);
+  transition:
+    opacity 250ms ease,
+    transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-size^="icon"][data-variant="ghost"] {
-  overflow: visible;
+[data-size^="icon"][data-variant="ghost"].rounded-full::before {
+  border-radius: 50%;
+}
+
+[data-slot="button"]:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 120ms;
+}
+
+@keyframes arrow-through {
+  45% {
+    transform: translateX(7px);
+    opacity: 0;
+  }
+
+  46% {
+    transform: translateX(-7px);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
 @media (hover: hover) {
-  [data-size^="icon"][data-variant="ghost"]:hover {
-    background: transparent;
+  [data-variant="default"]:hover,
+  [data-variant="outline"]:hover {
+    transform: translateY(-1px);
+  }
+
+  [data-variant="default"]:hover {
+    box-shadow: 0 6px 16px -8px rgb(20 20 20 / 0.5);
+  }
+
+  .dark [data-variant="default"]:hover {
+    box-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.9);
+  }
+
+  [data-variant="outline"]:hover {
+    border-color: color-mix(in srgb, var(--foreground), transparent 45%);
+  }
+
+  [data-variant="outline"]:hover::before {
+    transform: scaleY(1);
+  }
+
+  [data-variant="ghost"]:not([data-size^="icon"]):hover {
+    color: var(--pen);
   }
 
   [data-size^="icon"][data-variant="ghost"]:hover::before {
     opacity: 1;
-    transform: scale(1) rotate(0deg);
+    transform: scale(1);
+  }
+
+  [data-slot="button"]:not(.theme-toggle):hover
+    svg:last-child:not(:first-child) {
+    animation: arrow-through 560ms cubic-bezier(0.65, 0, 0.35, 1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-slot="button"],
   [data-slot="button"]::before {
-    transition: opacity 150ms ease;
+    transition:
+      color 200ms ease,
+      background-color 200ms ease,
+      border-color 200ms ease,
+      opacity 200ms ease;
+  }
+
+  [data-slot="button"]:hover,
+  [data-slot="button"]:active {
+    transform: none;
+  }
+
+  [data-slot="button"]:hover svg {
+    animation: none;
+  }
+}
+
+/* The letterhead bar, cut from the same stock as the "Try the example"
+   button: dark ink on the light page and a raised grey slab in the dark, so
+   it stands off the paper either way. The header borrows the dark theme's
+   colours in light mode so everything on the bar reads on the ink. */
+.site-header {
+  color: var(--foreground);
+  /* The page's blue focus ring all but vanishes on the dark bar, so focus on
+     the bar is drawn in the bar's own light ink. */
+  --ring: var(--foreground);
+}
+
+html:not(.dark) .site-header {
+  --foreground: #f1f1ed;
+  --card: #2c2c2a;
+  --card-foreground: #f1f1ed;
+  --primary: #f1f1ed;
+  --primary-foreground: #141414;
+  --secondary: #3b3b38;
+  --muted-foreground: #b3b3ab;
+  --border: #4a4a46;
+}
+
+/* A sheen across the top half, a lit top edge, a shaded bottom edge and a
+   soft drop shadow give the slab its depth. */
+.site-bar {
+  inset: 6px 0;
+  pointer-events: none;
+}
+
+.site-bar {
+  border-radius: 12px;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%),
+    linear-gradient(#4a4a47, #343431);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 -1px 0 rgb(0 0 0 / 0.2),
+    0 0 0 1px rgb(20 20 20 / 0.55),
+    0 8px 20px -12px rgb(0 0 0 / 0.35);
+}
+
+.dark .site-bar {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 55%),
+    linear-gradient(#2c3034, #23262a);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    inset 0 -1px 0 rgb(0 0 0 / 0.3),
+    0 0 0 1px rgb(0 0 0 / 0.6),
+    0 8px 20px -12px rgb(0 0 0 / 0.6);
+}
+
+/* An underline draws in from the left under the link beneath the pointer,
+   and stays under the page you are on. */
+.site-link {
+  position: relative;
+  border-radius: 2px;
+  padding-block: 4px;
+  color: color-mix(in srgb, var(--foreground), transparent 25%);
+  font-size: 0.875rem;
+  transition: color 200ms ease;
+}
+
+.site-link::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.site-link:hover,
+.site-link[aria-current="page"] {
+  color: var(--foreground);
+}
+
+.site-link:hover::after,
+.site-link[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-link::after {
+    transition: none;
+  }
+}
+
+/* The theme switch only brightens its icon on hover, with a faint round
+   wash behind it. No pop and no slide. */
+.theme-toggle[data-slot="button"] {
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--foreground), transparent 25%);
+}
+
+.theme-toggle[data-slot="button"]::before {
+  border-radius: 50%;
+  transform: none;
+  transition: opacity 200ms ease;
+}
+
+@media (hover: hover) {
+  .theme-toggle[data-slot="button"]:hover {
+    color: var(--foreground);
+  }
+
+  .theme-toggle[data-slot="button"]:hover::before {
+    opacity: 0.5;
   }
 }

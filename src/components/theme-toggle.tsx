@@ -3,7 +3,7 @@
 import { MoonStar, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { flushSync } from "react-dom";
-import type { MouseEvent } from "react";
+import { useSyncExternalStore, type MouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { prefersReducedMotion } from "@/lib/utils";
@@ -14,8 +14,17 @@ import { prefersReducedMotion } from "@/lib/utils";
 const ICON =
   "motion-safe:animate-[icon-in_500ms_cubic-bezier(0.34,1.56,0.64,1)_both]";
 
+const noChanges = () => () => {};
+
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
+  // The theme is only known in the browser. Saying "pressed" or "not pressed"
+  // before then would disagree with what the server sent.
+  const mounted = useSyncExternalStore(
+    noChanges,
+    () => true,
+    () => false,
+  );
 
   function toggle(event: MouseEvent<HTMLButtonElement>) {
     const next = resolvedTheme === "dark" ? "light" : "dark";
@@ -52,8 +61,9 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      className="rounded-pill"
-      aria-label="Toggle theme"
+      className="theme-toggle rounded-pill"
+      aria-label="Dark theme"
+      aria-pressed={mounted ? resolvedTheme === "dark" : undefined}
       onClick={toggle}
     >
       <MoonStar className={`${ICON} dark:hidden`} />

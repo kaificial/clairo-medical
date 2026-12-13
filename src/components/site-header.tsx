@@ -1,137 +1,143 @@
 "use client";
 
-import {
-  motion,
-  useMotionValueEvent,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-} from "motion/react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
-import { PrimaryCta } from "@/components/cta";
-import { Logo, LOGO_SPIN } from "@/components/logo";
-import { NAV_LINKS } from "@/components/nav-links";
+import { UserMenu } from "@/components/account/user-menu";
+import { Logo, LOGO_HOVER } from "@/components/logo";
+import { GITHUB_URL, NAV_LINKS } from "@/components/nav-links";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const GITHUB_URL = "https://github.com/kaificial/clairo-medical";
-
 const LINK =
-  "hover:text-foreground focus-visible:ring-ring/50 rounded-pill relative px-3 py-1.5 transition-colors outline-none focus-visible:ring-[3px]";
+  "site-link focus-visible:ring-ring/70 outline-none focus-visible:ring-[3px]";
 
 /**
- * A soft pill that slides under whichever link the pointer is on, so moving
- * along the nav feels like one continuous gesture.
+ * The letterhead: a raised bar as wide as the page it sits on. Each page sets
+ * --site-width, so on the analysis workspace it widens to line up with the
+ * report and its panel.
  */
-function HoverPill() {
-  return (
-    <motion.span
-      layoutId="nav-hover"
-      aria-hidden
-      className="bg-foreground/[0.06] rounded-pill absolute inset-0 -z-10"
-      transition={{ type: "spring", stiffness: 500, damping: 38 }}
-    />
-  );
-}
-
-export function SiteHeader() {
-  // The analysis workspace holds the PDF and chat side by side at max-w-7xl,
-  // so the nav above it widens to match instead of looking cramped over it.
-  const isAnalysis = usePathname()?.startsWith("/viewer");
-  const reduce = useReducedMotion();
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [scrolled, setScrolled] = useState(false);
-  const { scrollY, scrollYProgress } = useScroll();
-  const progress = useSpring(scrollYProgress, {
-    stiffness: 200,
-    damping: 40,
-    restDelta: 0.001,
-  });
-
-  useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 12));
+export function SiteHeader({ accounts = false }: { accounts?: boolean }) {
+  const pathname = usePathname();
 
   return (
     // Named so it can be held still while the page under it changes.
-    <header className="sticky top-0 z-50 px-4 pt-4 [view-transition-name:site-header]">
-      <div
-        className={cn(
-          "rounded-pill border-border/70 bg-card relative mx-auto flex h-14 items-center justify-between gap-4 border py-2 pr-3 pl-5 transition-[max-width,box-shadow] duration-300",
-          isAnalysis ? "max-w-7xl" : "max-w-5xl",
-          scrolled && "shadow-[0_8px_30px_-12px_rgb(0_0_0/0.18)]",
-        )}
-      >
-        {/* How far down the page you are, as a hairline along the bottom. */}
-        <motion.span
-          aria-hidden
-          className="bg-foreground/25 absolute inset-x-8 -bottom-px h-px origin-left"
-          style={{ scaleX: reduce ? scrollYProgress : progress }}
-        />
+    <header className="site-header sticky top-0 isolate z-50 [view-transition-name:site-header]">
+      <div className="relative mx-auto flex h-14 w-[calc(100%-3rem)] max-w-[calc(var(--site-width)-3rem)] items-center justify-between gap-4 px-4 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-5">
+        <div aria-hidden className="site-bar absolute -z-10" />
         <Link
           href="/"
           transitionTypes={["nav-back"]}
-          className="group rounded-pill focus-visible:ring-ring/50 flex items-center gap-2 outline-none focus-visible:ring-[3px]"
+          className="group focus-visible:ring-ring/70 flex items-center gap-2 rounded-sm outline-none focus-visible:ring-[3px]"
         >
-          <Logo className={cn("size-6", LOGO_SPIN)} />
-          <span className="text-[0.95rem] font-medium tracking-tight lowercase">
+          <Logo className={cn("logo-enter size-5", LOGO_HOVER)} />
+          <span className="text-lg font-bold tracking-tight lowercase">
             Clairo
           </span>
         </Link>
 
-        <nav
-          className="text-muted-foreground isolate hidden items-center gap-1 text-sm sm:flex"
-          onPointerLeave={() => setHovered(null)}
-        >
-          {NAV_LINKS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              transitionTypes={["nav-back"]}
-              className={LINK}
-              onPointerEnter={() => setHovered(item.href)}
-            >
-              {hovered === item.href ? <HoverPill /> : null}
-              {item.label}
-            </Link>
-          ))}
+        <nav className="hidden items-center gap-8 sm:flex">
+          {NAV_LINKS.map((item) =>
+            item.href.includes("?") ? (
+              // Reading the query string needs a Suspense boundary, or every
+              // static page would have to be drawn in the browser instead.
+              <Suspense
+                key={item.href}
+                fallback={<NavLink href={item.href} label={item.label} />}
+              >
+                <QueryNavLink href={item.href} label={item.label} />
+              </Suspense>
+            ) : (
+              <NavLink
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                current={pathname === item.href}
+              />
+            ),
+          )}
           <a
             href={GITHUB_URL}
             target="_blank"
             rel="noreferrer"
             className={LINK}
-            onPointerEnter={() => setHovered(GITHUB_URL)}
           >
-            {hovered === GITHUB_URL ? <HoverPill /> : null}
             GitHub
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         </nav>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 justify-self-end">
+          {/* On a phone the sign-in button needs this room, and the footer
+              links to GitHub too. */}
+          {accounts ? null : (
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="sm:hidden"
+              aria-label="Clairo on GitHub (opens in a new tab)"
+            >
+              <a href={GITHUB_URL} target="_blank" rel="noreferrer">
+                <GithubIcon />
+              </a>
+            </Button>
+          )}
+          <ThemeToggle />
+          {accounts ? <UserMenu /> : null}
           <Button
             asChild
-            variant="ghost"
-            size="icon"
-            className="rounded-pill sm:hidden"
-            aria-label="Clairo on GitHub"
+            variant="outline"
+            size="sm"
+            className="pill-face h-8 gap-0.5 rounded-[7px]"
           >
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-              <GithubIcon />
-            </a>
+            <Link href="/viewer" transitionTypes={["nav-forward"]}>
+              {/* Shortened on the narrowest phones so the bar never runs past
+                  the screen. Screen readers still hear the whole name. */}
+              Open<span className="max-[399px]:sr-only"> a report</span>
+              <ChevronRight aria-hidden className="size-3.5" />
+            </Link>
           </Button>
-          <ThemeToggle />
-          <PrimaryCta
-            href="/viewer"
-            transitionTypes={["nav-forward"]}
-            label="Start analysis"
-            size="default"
-          />
         </div>
       </div>
     </header>
   );
+}
+
+function NavLink({
+  href,
+  label,
+  current = false,
+}: {
+  href: string;
+  label: string;
+  current?: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      transitionTypes={["nav-forward"]}
+      aria-current={current ? "page" : undefined}
+      className={LINK}
+    >
+      {label}
+    </Link>
+  );
+}
+
+/** A link with a query string, such as the example report, marked current only when the query matches too. */
+function QueryNavLink({ href, label }: { href: string; label: string }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const target = new URL(href, "http://clairo.local");
+  const current =
+    pathname === target.pathname &&
+    [...target.searchParams].every(([key, value]) => params.get(key) === value);
+
+  return <NavLink href={href} label={label} current={current} />;
 }
 
 function GithubIcon() {

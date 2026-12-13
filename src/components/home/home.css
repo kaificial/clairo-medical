@@ -1,0 +1,356 @@
+/* The home page is wider than the reading pages, and the letterhead and the
+   small print widen with it so their edges line up. */
+:root {
+  --site-width: 56rem;
+}
+
+html:has(main[data-home]) {
+  --site-width: 80rem;
+}
+
+html:not(.dark):has(main[data-home]) {
+  --background: #f8f7f3;
+}
+
+main[data-home] + footer {
+  margin-top: 0;
+}
+
+/* The home page is ruled like a sheet of drawing paper: one hairline right
+   across under the letterhead, and two running down the sides of the
+   column, with the flower picture filling the space between them. */
+.home-rule {
+  height: 1px;
+  background: var(--border);
+}
+
+.home-frame {
+  border-inline: 1px solid var(--border);
+}
+
+.home-plate {
+  aspect-ratio: 2.3 / 1;
+  max-height: 64svh;
+}
+
+@media (width < 40rem) {
+  .home-plate {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+/* On the home page the letterhead bar runs out to the two side rules, so
+   the bar and the frame under it share their edges. */
+html:has(main[data-home]) .site-header > div {
+  width: 100%;
+  max-width: var(--site-width);
+}
+
+/* The switch in the corner of the example card: two faces, Printed and
+   Plain words, with a glossy pill that slides under the one showing. The
+   Clairo mark on the plain face turns green when it is on. */
+.read-switch {
+  --read-on: #2f8a5a;
+  color: var(--muted-foreground);
+}
+
+.dark .read-switch {
+  --read-on: #5cc58c;
+}
+
+.read-switch-pill {
+  inset: 0.25rem auto 0.25rem 0.25rem;
+  width: calc(50% - 0.25rem);
+  transition: translate 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.read-switch[aria-checked="true"] .read-switch-pill {
+  translate: 100% 0;
+}
+
+.read-switch-face {
+  transition: color 300ms ease;
+}
+
+.read-switch-face[data-on] {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.read-switch-logo {
+  transition: color 300ms ease;
+}
+
+.read-switch-face[data-on] .read-switch-logo {
+  color: var(--read-on);
+}
+
+@media (hover: hover) {
+  .read-switch:hover .read-switch-face:not([data-on]) {
+    color: var(--foreground);
+  }
+}
+
+/* The card's two faces share one spot. The one going away slips up and
+   blurs out while the other rises in, and the gauge mark swings out to its
+   value with a little overshoot, as it does in the workspace. */
+.read-face {
+  transition:
+    opacity 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 450ms;
+}
+
+.read-face:not([data-shown]) {
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 -0.5rem;
+  filter: blur(4px);
+}
+
+.read-face[data-shown] {
+  transition-delay: 120ms, 120ms, 120ms, 0s;
+}
+
+.read-gauge-mark {
+  transition: left 900ms cubic-bezier(0.34, 1.56, 0.64, 1) 250ms;
+}
+
+/* The three step cards under the hero wear the same glossy face as the
+   white buttons, with the hard midline softened so a tall card does not
+   look split in two. */
+.step-card {
+  color: #1b1b1a;
+  background: linear-gradient(#ffffff, #f6f6f4 55%, #eeeeea);
+  border: 1px solid #c4c4be;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 2px rgb(0 0 0 / 0.05),
+    0 2px 6px rgb(0 0 0 / 0.08);
+}
+
+.step-card-number {
+  color: #2f8a5a;
+}
+
+.dark .step-card {
+  color: #f1f1ed;
+  background: linear-gradient(#3c4044, #303337 55%, #2a2d30);
+  border-color: #4c5055;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 -1px 2px rgb(0 0 0 / 0.3),
+    0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+.dark .step-card-number {
+  color: #5cc58c;
+}
+
+/* A first visit plays the page in the way the flower opens: the buttons,
+   then the headline, the example card, and the steps one after another.
+   Each piece comes in from a soft blur at the time set in --d. Once the
+   flower has opened, or for anyone who asked for less motion, everything
+   is simply there. */
+@keyframes home-arrive {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+html:not([data-intro-seen]) main[data-home] [data-step] {
+  animation: home-arrive 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-intro-seen]) main[data-home] [data-step] {
+    animation: none;
+  }
+
+  .read-switch-pill,
+  .read-gauge-mark {
+    transition: none;
+  }
+
+  .read-face {
+    translate: none;
+    filter: none;
+    transition:
+      opacity 200ms ease,
+      visibility 0s linear 200ms;
+  }
+
+  .read-face[data-shown] {
+    transition:
+      opacity 200ms ease,
+      visibility 0s;
+  }
+}
+
+.home-cta {
+  background-image: linear-gradient(#3d3d3b, #1b1b1a);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 0 0 1px #141414,
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.dark .home-cta {
+  background-image: linear-gradient(#f6f6f2, #d8d9d3);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.6),
+    0 0 0 1px #0b0c0d;
+}
+
+@media (hover: hover) {
+  .home-cta[data-slot="button"]:hover {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      0 0 0 1px #141414,
+      0 8px 18px -8px rgb(0 0 0 / 0.55);
+  }
+
+  .dark .home-cta[data-slot="button"]:hover {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.6),
+      0 0 0 1px #0b0c0d,
+      0 8px 18px -8px rgb(0 0 0 / 0.9);
+  }
+}
+
+/* The glossy pill. In light mode the plain buttons that sit next to it, like
+   "Open a report" in the letterhead, take the same face. */
+.hero-pill,
+html:not(.dark) .pill-face {
+  color: #1b1b1a;
+  background: linear-gradient(#ffffff, #f4f4f2 48%, #e6e6e2 52%, #f0f0ed);
+  border: 1px solid #a5a59f;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 2px rgb(0 0 0 / 0.06),
+    0 2px 6px rgb(0 0 0 / 0.1);
+  transition:
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.hero-pill-icon {
+  color: #2f8a5a;
+}
+
+.dark .hero-pill {
+  color: #f1f1ed;
+  background: linear-gradient(#45494d, #35383c 48%, #2a2d30 52%, #303337);
+  border-color: #5a5e63;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 -1px 2px rgb(0 0 0 / 0.3),
+    0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+.dark .hero-pill-icon {
+  color: #5cc58c;
+}
+
+@media (hover: hover) {
+  .hero-pill:hover,
+  html:not(.dark) .pill-face:hover {
+    border-color: #a5a59f;
+    background: linear-gradient(#ffffff, #f8f8f6 48%, #ecece8 52%, #f5f5f2);
+  }
+
+  .dark .hero-pill:hover {
+    background: linear-gradient(#4c5055, #3b3e42 48%, #303337 52%, #36393d);
+  }
+}
+
+/* The glossy face sets its own shadow, which would hide the usual focus ring,
+   so keyboard focus gets a ring added to that shadow. */
+html:not(.dark) .pill-face:focus-visible {
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 2px rgb(0 0 0 / 0.06),
+    0 0 0 3px var(--ring);
+}
+
+.hero-pill:active,
+html:not(.dark) .pill-face:active {
+  background: linear-gradient(#e4e4e0, #eeeeeb 50%, #f6f6f4);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.14);
+}
+
+.dark .hero-pill:active {
+  background: linear-gradient(#26292c, #2e3134 50%, #35383c);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* Ink for the halftone pictures, from pale to deep. In the dark it runs the
+   other way so the busiest marks are the brightest. */
+.pulse,
+.bloom {
+  --pulse-0: #c9ebd7;
+  --pulse-1: #3c9d68;
+  --pulse-2: #0c2a1b;
+}
+
+.dark .pulse,
+.dark .bloom {
+  --pulse-0: #1c3a2b;
+  --pulse-1: #3f9c69;
+  --pulse-2: #c6f5d7;
+}
+
+/* The flower is inked a shade deeper than the footer's forest, so it holds
+   its own against the grey monitor behind it. */
+.bloom {
+  --pulse-0: #a9d6bb;
+  --pulse-1: #2c7a50;
+  --pulse-2: #071c11;
+}
+
+.dark .bloom {
+  --pulse-0: #163024;
+  --pulse-1: #2f8156;
+  --pulse-2: #a6e3bd;
+}
+
+/* The heart monitor behind the flower is inked in plain grey, so the green
+   flower is the only colour in the picture. */
+.bloom {
+  --monitor-0: #d6d5cf;
+  --monitor-1: #8a8983;
+  --monitor-2: #2b2b29;
+}
+
+.dark .bloom {
+  --monitor-0: #2a2c2f;
+  --monitor-1: #6e7176;
+  --monitor-2: #dcddd9;
+}
+
+/* The ring the halftone mark sends out takes the heartbeat green. */
+.halftone-mark {
+  --mark-ring: #3c9d68;
+}
+
+.dark .halftone-mark {
+  --mark-ring: #3f9c69;
+}
+
+.pulse canvas {
+  opacity: 0;
+  transition: opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pulse[data-ready] canvas {
+  opacity: 1;
+}
+
+/* At night the forest sits under a lit green sky, so its top edge melts into
+   the dark page instead of stopping at a line. */
+.dark .forest-field canvas {
+  mask-image: linear-gradient(to bottom, transparent, #000 55%);
+}

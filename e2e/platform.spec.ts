@@ -24,6 +24,9 @@ test("every page is served with the security headers", async ({ request }) => {
   expect(csp).toContain("default-src 'self'");
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).toContain("'wasm-unsafe-eval'");
+  // jsDelivr serves any npm package, so only exact package paths are allowed,
+  // never the whole host.
+  expect(csp).not.toMatch(/https:\/\/cdn\.jsdelivr\.net(\/npm\/?)?(\s|;|$)/);
 
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
