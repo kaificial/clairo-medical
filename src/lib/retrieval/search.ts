@@ -3,6 +3,13 @@ import type { Chunk } from "@/lib/pdf";
 export interface RetrievalHit {
   chunk: Chunk;
   score: number;
+  /**
+   * Whether the strategy that found it is sure it matches the question: a
+   * keyword or a section heading matched, or a semantic score cleared the
+   * model's bar. Missing counts as not sure. Lets the reader be told when
+   * nothing in a report is a close match, without hiding what was found.
+   */
+  close?: boolean;
 }
 
 /**
@@ -42,7 +49,7 @@ export function byScore(a: RetrievalHit, b: RetrievalHit): number {
 /**
  * Combines ranked lists with reciprocal rank fusion. Only each list's order
  * counts, because BM25 scores and cosine similarities aren't on a scale you can
- * compare.
+ * compare. A passage is a close match if any list that found it says so.
  */
 export function fuseRankings(
   rankings: readonly (readonly RetrievalHit[])[],
@@ -52,8 +59,13 @@ export function fuseRankings(
 
   for (const ranking of rankings) {
     ranking.forEach((hit, index) => {
-      const current = fused.get(hit.chunk.id) ?? { chunk: hit.chunk, score: 0 };
+      const current = fused.get(hit.chunk.id) ?? {
+        chunk: hit.chunk,
+        score: 0,
+        close: false,
+      };
       current.score += 1 / (RRF_K + index + 1);
+      current.close ||= hit.close === true;
       fused.set(hit.chunk.id, current);
     });
   }

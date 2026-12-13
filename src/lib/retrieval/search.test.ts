@@ -39,6 +39,21 @@ describe("fuseRankings", () => {
     expect(ids(fuseRankings([lexical, dense]))[0]).toBe("a");
   });
 
+  it("marks a chunk close when any list that found it does", () => {
+    const fused = fuseRankings([
+      [
+        { ...hit("a"), close: false },
+        { ...hit("b"), close: false },
+      ],
+      [{ ...hit("a"), close: true }],
+    ]);
+
+    expect(fused.map((h) => [h.chunk.id, h.close])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+
   it("keeps chunks that appear in only one list", () => {
     const fused = fuseRankings([[hit("a")], [hit("b")]]);
     expect(ids(fused).sort()).toEqual(["a", "b"]);

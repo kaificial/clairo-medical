@@ -28,6 +28,11 @@ describe("tokenize", () => {
     ]);
   });
 
+  it("drops the words questions are asked with, plural or not", () => {
+    expect(tokenize("What did my knee MRI show?")).toEqual(["knee", "mri"]);
+    expect(tokenize("The scan shows")).toEqual(["scan"]);
+  });
+
   it("matches a plural query to a singular term", () => {
     expect(tokenize("kidneys")).toEqual(tokenize("kidney"));
   });

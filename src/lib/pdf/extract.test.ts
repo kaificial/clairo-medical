@@ -26,7 +26,7 @@ let items: TextItem[][] = [];
 
 beforeAll(async () => {
   const data = new Uint8Array(readFileSync(samplePath));
-  const pdf = await getDocument({ data, isEvalSupported: false }).promise;
+  const pdf = await getDocument({ data }).promise;
 
   items = await readPageItems(pdf);
   pages = items.map((pageItems, index) => ({

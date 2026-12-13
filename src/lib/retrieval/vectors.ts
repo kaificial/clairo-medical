@@ -111,3 +111,38 @@ export function createMemoryVectorStore(): VectorStore {
     },
   };
 }
+
+/**
+ * A store that keeps working when the first one can't. IndexedDB can be
+ * missing, blocked by the browser or full. Then a document's vectors are kept
+ * in the backup for the rest of the visit instead of semantic search failing.
+ * Searching still fails loudly on a dimension mismatch, which is a real bug and
+ * not a storage problem.
+ */
+export function withFallback(
+  primary: VectorStore,
+  backup: VectorStore,
+): VectorStore {
+  return {
+    async put(documentId, records) {
+      try {
+        await primary.put(documentId, records);
+      } catch {
+        await backup.put(documentId, records);
+      }
+    },
+    async search(documentId, query, limit) {
+      return (await backup.has(documentId))
+        ? backup.search(documentId, query, limit)
+        : primary.search(documentId, query, limit);
+    },
+    async has(documentId) {
+      if (await backup.has(documentId)) return true;
+      try {
+        return await primary.has(documentId);
+      } catch {
+        return false;
+      }
+    },
+  };
+}
