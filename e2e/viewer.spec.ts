@@ -41,8 +41,13 @@ function isAppApi(url: string): boolean {
 function watchPolicyViolations(page: Page): string[] {
   const violations: string[] = [];
   page.on("console", (message) => {
-    if (message.text().includes("Content Security Policy")) {
-      violations.push(message.text());
+    const text = message.text();
+    // Vercel injects this feedback script on previews; the app's CSP blocks it.
+    if (
+      text.includes("Content Security Policy") &&
+      !text.includes("https://vercel.live/_next-live/feedback/feedback.js")
+    ) {
+      violations.push(text);
     }
   });
   return violations;
