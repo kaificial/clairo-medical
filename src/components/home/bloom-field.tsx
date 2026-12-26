@@ -42,6 +42,7 @@ uniform float u_time;
 uniform vec3 u_open;
 uniform vec2 u_tilt;
 uniform vec3 u_beat;
+uniform float u_cut;
 ${NOISE}
 
 // How much of this spot the flower covers, and how close it is to the
@@ -157,7 +158,14 @@ vec3 petal(vec2 p, float theta, float len, float wide, float seed, float tip, fl
   // The sides meet the tip square on, which rounds it off like a spoon.
   // 1.486 scales the widest point to 1.
   float w = wide * len * 1.486 * pow(t, 0.55) * sqrt(max(0.0, 1.0 - t * t * t));
-  float edge = max(max(abs(x) - w, -y), y - len);
+  // The distance is measured square to the outline, tip included, so the
+  // clear line cut round each petal is the same width all the way.
+  float a = wide * len * 1.486;
+  float u = max(y / len, 0.001);
+  float rise = pow(u, 0.1);
+  vec2 slope = vec2(2.0 * x / (a * a), (4.1 * rise * u * u * u - 1.1 * rise) / len);
+  float side = x * x / (a * a) - rise * u * (1.0 - u * u * u);
+  float edge = max(side / max(length(slope), 1e-5), -y);
   float aa = u_cell * 0.9;
   float cover = 1.0 - smoothstep(-aa, aa, edge);
   float across = clamp(abs(x) / max(w, 1.0), 0.0, 1.0);
@@ -174,12 +182,15 @@ vec3 petal(vec2 p, float theta, float len, float wide, float seed, float tip, fl
 }
 
 // Lays a petal over what is already drawn, darkening the petal underneath
-// just outside its edge as if it cast a shadow.
+// just outside its edge as if it cast a shadow. On the light
+// page u_cut leaves a thin line of bare paper between the two, so each petal
+// reads as its own shape.
 float lay(float f, vec3 pc, float reach) {
   float shade = (1.0 - smoothstep(0.0, reach, pc.z)) * (1.0 - pc.x) * step(0.02, f);
   f += 0.22 * shade;
+  f *= mix(1.0, smoothstep(u_cell, u_cell * 2.0, pc.z), u_cut);
   g_cover = max(g_cover, pc.x);
-  g_near = max(g_near, 1.0 - smoothstep(0.0, reach * 0.5, pc.z));
+  g_near = max(g_near, 1.0 - smoothstep(reach * 0.25, reach * 0.9, pc.z));
   return mix(f, pc.y, pc.x);
 }
 
@@ -382,6 +393,7 @@ export function BloomField({ className }: { className?: string }) {
       open: u(field, "u_open"),
       tilt: u(field, "u_tilt"),
       beat: u(field, "u_beat"),
+      cut: u(field, "u_cut"),
     };
     const dotsU = {
       c0: u(dots, "u_c0"),
@@ -404,6 +416,7 @@ export function BloomField({ className }: { className?: string }) {
     const close = { now: 0, target: 0 };
     let colors: Rgb[] = [];
     let ink = 1;
+    let cut = 0;
     let time = 0;
     let last = 0;
     let frame = 0;
@@ -418,10 +431,10 @@ export function BloomField({ className }: { className?: string }) {
         readColor(wrap, "--monitor-1", [0.56, 0.62, 0.78]),
         readColor(wrap, "--monitor-2", [0.18, 0.25, 0.47]),
       ];
-      const weight = parseFloat(
-        getComputedStyle(wrap).getPropertyValue("--bloom-ink"),
-      );
+      const style = getComputedStyle(wrap);
+      const weight = parseFloat(style.getPropertyValue("--bloom-ink"));
       ink = weight > 0 ? weight : 1;
+      cut = parseFloat(style.getPropertyValue("--bloom-cut")) || 0;
     };
 
     const resize = () => {
@@ -461,6 +474,7 @@ export function BloomField({ className }: { className?: string }) {
           );
           gl.uniform2f(fieldU.tilt, tilt.x, tilt.y);
           gl.uniform3f(fieldU.beat, beat, beat / BEAT, loop);
+          gl.uniform1f(fieldU.cut, cut);
         },
         () => {
           const [c0, c1, c2, m0, m1, m2] = colors;

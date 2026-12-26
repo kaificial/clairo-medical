@@ -304,31 +304,36 @@ html:not(.dark) .pill-face:active {
 }
 
 /* The flower is inked deeper and greener than the footer's forest. Its
-   palest stitches are a clear mid green, so the petals stand out from the
+   palest stitches are still a deep green, so the petals stand out from the
    light grey page and the grey monitor behind them. */
 .bloom {
-  --pulse-0: #379a62;
-  --pulse-1: #0d6636;
-  --pulse-2: #032814;
+  --pulse-0: #1f7547;
+  --pulse-1: #084d28;
+  --pulse-2: #032212;
   /* How heavily the flower is stitched, with 1 as drawn. On the light page
      its stitches are denser and bolder, so the green reads from across the
      room. The dark page keeps it as drawn. */
   --bloom-ink: 1.25;
+  /* 1 cuts a clear line round every petal. The dark page leaves it out,
+     since the petals' bright edges already set them apart. */
+  --bloom-cut: 1;
 }
 
 .dark .bloom {
   --bloom-ink: 1;
+  --bloom-cut: 0;
   --pulse-0: #163024;
   --pulse-1: #2f8156;
   --pulse-2: #a6e3bd;
 }
 
-/* The heart monitor behind the flower is inked in plain grey, so the green
-   flower is the only colour in the picture. */
+/* The heart monitor behind the flower is inked in a faint plain grey, so it
+   stays in the background and the green flower is the only colour in the
+   picture. */
 .bloom {
-  --monitor-0: #d6d5cf;
-  --monitor-1: #8a8983;
-  --monitor-2: #2b2b29;
+  --monitor-0: #e0dfda;
+  --monitor-1: #b3b2ac;
+  --monitor-2: #77766f;
 }
 
 .dark .bloom {
